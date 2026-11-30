@@ -833,6 +833,17 @@
     DOM.btnTestExport.addEventListener("click", testExportAudio);
     DOM.btnRefreshSeq.addEventListener("click", refreshSequenceInfo);
 
+    const btnOpenBrowser = document.getElementById("btnOpenBrowser");
+    if (btnOpenBrowser) {
+        btnOpenBrowser.addEventListener("click", () => {
+            window.open(
+                "browser.html",
+                "AutoCaptionMiniBrowser",
+                "width=1024,height=680,resizable=yes,scrollbars=yes"
+            );
+        });
+    }
+
     DOM.btnInsert.addEventListener("click", insertToTimeline);
     DOM.btnExportSrt.addEventListener("click", exportSrtFile);
     DOM.btnDiscard.addEventListener("click", () => {

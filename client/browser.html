@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AutoCaptionID — Mini Browser</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+        .browser-shell {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background: var(--bg-primary);
+        }
+        .browser-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+        .browser-nav-btn {
+            padding: 5px 9px;
+            font-size: 12px;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .browser-nav-btn:hover { background: var(--bg-hover); }
+        .browser-url {
+            flex: 1;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        .bookmark-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            padding: 6px 10px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+        .bm-btn {
+            padding: 3px 8px;
+            font-size: 11px;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .bm-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+        .browser-notice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 5px 10px;
+            font-size: 11px;
+            color: var(--text-secondary);
+            background: #282c34;
+            border-bottom: 1px solid var(--border);
+        }
+        .browser-frame {
+            flex: 1;
+            width: 100%;
+            border: none;
+            background: #1a1a1a;
+        }
+    </style>
+</head>
+<body>
+    <div class="browser-shell">
+        <!-- Address Bar -->
+        <form class="browser-bar" id="navForm">
+            <button type="button" class="browser-nav-btn" id="btnBack" title="Kembali">◀</button>
+            <button type="button" class="browser-nav-btn" id="btnForward" title="Maju">▶</button>
+            <button type="button" class="browser-nav-btn" id="btnReload" title="Muat Ulang">↻</button>
+            <input type="text" class="browser-url" id="urlInput"
+                   placeholder="Ketik URL (misal: dafont.com) atau kata kunci…"
+                   value="https://www.wikipedia.org" />
+            <button type="submit" class="browser-nav-btn">Go</button>
+            <button type="button" class="browser-nav-btn" id="btnPopup" title="Buka di Jendela Premiere Baru (jika web memblokir embed)">🪟 Popup</button>
+            <button type="button" class="browser-nav-btn" id="btnExternal" title="Buka di Browser Default Windows">↗️</button>
+        </form>
+
+        <!-- Quick Bookmarks -->
+        <div class="bookmark-bar" id="bookmarks">
+            <button type="button" class="bm-btn" data-url="https://www.dafont.com" data-mode="popup">🔤 DaFont</button>
+            <button type="button" class="bm-btn" data-url="https://fonts.google.com" data-mode="popup">🎨 Google Fonts</button>
+            <button type="button" class="bm-btn" data-url="https://pixabay.com/sound-effects/" data-mode="popup">🔊 Pixabay SFX</button>
+            <button type="button" class="bm-btn" data-url="https://mixkit.co/free-stock-video/" data-mode="popup">🎞️ Mixkit</button>
+            <button type="button" class="bm-btn" data-url="https://www.youtube.com" data-mode="popup">▶️ YouTube</button>
+            <button type="button" class="bm-btn" data-url="https://aistudio.google.com/apikey" data-mode="popup">🔑 AI Studio</button>
+            <button type="button" class="bm-btn" data-url="https://www.wikipedia.org" data-mode="embed">📖 Wikipedia</button>
+        </div>
+
+        <div class="browser-notice">
+            <span>💡 Jika halaman putih/diblokir di frame bawah, klik <b>🪟 Popup</b> (jendela Premiere) atau <b>↗️</b> (browser luar).</span>
+            <span id="statusUrl" class="text-muted"></span>
+        </div>
+
+        <iframe class="browser-frame" id="webFrame" src="https://www.wikipedia.org"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+    </div>
+
+    <script src="lib/CSInterface.js"></script>
+    <script>
+        (function () {
+            "use strict";
+            const csInterface = new CSInterface();
+            const urlInput  = document.getElementById("urlInput");
+            const webFrame  = document.getElementById("webFrame");
+            const navForm   = document.getElementById("navForm");
+            const statusUrl = document.getElementById("statusUrl");
+
+            const historyList = ["https://www.wikipedia.org"];
+            let historyIdx = 0;
+
+            function normalizeUrl(raw) {
+                const text = (raw || "").trim();
+                if (!text) return "https://www.wikipedia.org";
+                if (/^https?:\/\//i.test(text)) return text;
+                if (/^[^\s]+\.[^\s]{2,}$/.test(text)) return "https://" + text;
+                return "https://www.google.com/search?q=" + encodeURIComponent(text);
+            }
+
+            function navigate(raw, mode) {
+                const target = normalizeUrl(raw);
+                urlInput.value = target;
+                statusUrl.textContent = target;
+
+                if (mode === "popup") {
+                    window.open(target, "AutoCaptionWebPopup", "width=1100,height=720,resizable=yes,scrollbars=yes");
+                    return;
+                }
+
+                if (historyList[historyIdx] !== target) {
+                    historyList.splice(historyIdx + 1);
+                    historyList.push(target);
+                    historyIdx = historyList.length - 1;
+                }
+                webFrame.src = target;
+            }
+
+            navForm.addEventListener("submit", (e) => {
+                e.preventDefault();
+                navigate(urlInput.value, "embed");
+            });
+
+            document.getElementById("btnBack").addEventListener("click", () => {
+                if (historyIdx > 0) {
+                    historyIdx--;
+                    const u = historyList[historyIdx];
+                    urlInput.value = u;
+                    webFrame.src = u;
+                }
+            });
+
+            document.getElementById("btnForward").addEventListener("click", () => {
+                if (historyIdx < historyList.length - 1) {
+                    historyIdx++;
+                    const u = historyList[historyIdx];
+                    urlInput.value = u;
+                    webFrame.src = u;
+                }
+            });
+
+            document.getElementById("btnReload").addEventListener("click", () => {
+                webFrame.src = normalizeUrl(urlInput.value);
+            });
+
+            document.getElementById("btnPopup").addEventListener("click", () => {
+                navigate(urlInput.value, "popup");
+            });
+
+            document.getElementById("btnExternal").addEventListener("click", () => {
+                const target = normalizeUrl(urlInput.value);
+                if (csInterface && csInterface.openURLInDefaultBrowser) {
+                    csInterface.openURLInDefaultBrowser(target);
+                } else {
+                    window.open(target, "_blank");
+                }
+            });
+
+            document.getElementById("bookmarks").addEventListener("click", (e) => {
+                const btn = e.target.closest(".bm-btn");
+                if (!btn) return;
+                navigate(btn.dataset.url, btn.dataset.mode || "embed");
+            });
+        })();
+    </script>
+</body>
+</html>

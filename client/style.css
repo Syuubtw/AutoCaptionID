@@ -78,6 +78,12 @@ html, body {
     letter-spacing: 0.5px;
 }
 
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .version-badge {
     font-size: 10px;
     color: var(--text-muted);
