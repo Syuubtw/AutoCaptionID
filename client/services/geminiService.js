@@ -127,9 +127,37 @@ var GeminiService = (function () {
             },
         };
 
-        const endpoint = `${BASE_URL}/${MODEL}:generateContent?key=${apiKey}`;
+        // ── Coba model utama, lalu fallback otomatis ke model Gemini lain jika 503/404/429 ──
+        try {
+            return await _requestModel(MODEL, apiKey, requestBody);
+        } catch (primaryErr) {
+            const code = primaryErr.statusCode;
+            if (code !== 503 && code !== 404 && code !== 429) {
+                throw primaryErr;
+            }
 
-        // ── Request dengan retry ──
+            console.warn(`[GeminiService] ${MODEL} gagal (${code}), mencari model fallback…`);
+            const fallbacks = await _listFallbackModels(apiKey, MODEL);
+            let lastError = primaryErr;
+
+            for (const fbModel of fallbacks) {
+                try {
+                    console.log(`[GeminiService] Mencoba model fallback: ${fbModel}`);
+                    return await _requestModel(fbModel, apiKey, requestBody);
+                } catch (fbErr) {
+                    lastError = fbErr;
+                    if (fbErr.statusCode && fbErr.statusCode < 500 && fbErr.statusCode !== 429 && fbErr.statusCode !== 404) {
+                        throw fbErr;
+                    }
+                }
+            }
+
+            throw lastError;
+        }
+    }
+
+    async function _requestModel(modelName, apiKey, requestBody) {
+        const endpoint = `${BASE_URL}/${modelName}:generateContent?key=${apiKey}`;
         let lastError;
 
         for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -143,7 +171,7 @@ var GeminiService = (function () {
                 if (response.status === 429 && attempt < MAX_RETRIES) {
                     const wait = 5000 * attempt;
                     console.warn(
-                        `[GeminiService] Rate limited. Retry ${attempt}/${MAX_RETRIES} ` +
+                        `[GeminiService] Rate limited (${modelName}). Retry ${attempt}/${MAX_RETRIES} ` +
                         `setelah ${wait / 1000}s…`
                     );
                     await _sleep(wait);
@@ -152,7 +180,7 @@ var GeminiService = (function () {
 
                 if (response.status >= 500 && attempt < MAX_RETRIES) {
                     console.warn(
-                        `[GeminiService] Server error (${response.status}). ` +
+                        `[GeminiService] Server error ${response.status} (${modelName}). ` +
                         `Retry ${attempt}/${MAX_RETRIES}…`
                     );
                     await _sleep(3000 * attempt);
@@ -178,7 +206,34 @@ var GeminiService = (function () {
             }
         }
 
-        throw lastError || new Error("Gemini API: semua percobaan gagal.");
+        throw lastError || new Error(`Gemini API (${modelName}): semua percobaan gagal.`);
+    }
+
+    async function _listFallbackModels(apiKey, excludeModel) {
+        try {
+            const res = await fetch(`${BASE_URL}?key=${apiKey}&pageSize=50`);
+            if (!res.ok) return [];
+            const data = await res.json();
+            const models = (data.models || [])
+                .filter(m =>
+                    Array.isArray(m.supportedGenerationMethods) &&
+                    m.supportedGenerationMethods.includes("generateContent")
+                )
+                .map(m => (m.name || "").replace(/^models\//, ""))
+                .filter(name =>
+                    name &&
+                    name !== excludeModel &&
+                    name.includes("gemini") &&
+                    !/tts|image|embedding|robotics|computer-use|live|native-audio/i.test(name)
+                );
+
+            // Prioritaskan varian flash terlebih dahulu
+            const flashModels = models.filter(n => n.includes("flash"));
+            const otherModels = models.filter(n => !n.includes("flash"));
+            return [...flashModels, ...otherModels].slice(0, 4);
+        } catch (_) {
+            return [];
+        }
     }
 
     // ── Internal helpers ──
