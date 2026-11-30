@@ -134,15 +134,44 @@
 
         <!-- ===== Preview / Quick Edit ===== -->
         <div class="section flex-grow" id="previewSection" style="display:none;">
-            <div class="section-title">📝 Preview & Quick Edit</div>
+            <div class="preview-header">
+                <div class="section-title" style="margin-bottom:0;">📝 Preview & Quick Edit</div>
+                <div class="preview-stats" id="previewStats">
+                    <!-- Diisi dinamis: "12 blok • 01:35" -->
+                </div>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="preview-toolbar">
+                <button class="toolbar-btn" id="btnMergeSelected" title="Gabung 2 blok terpilih menjadi 1" disabled>
+                    🔗 Merge
+                </button>
+                <button class="toolbar-btn" id="btnSplitSelected" title="Pecah blok terpilih jadi 2" disabled>
+                    ✂️ Split
+                </button>
+                <button class="toolbar-btn" id="btnDeleteSelected" title="Hapus blok terpilih" disabled>
+                    🗑️ Hapus
+                </button>
+                <div style="flex:1;"></div>
+                <button class="toolbar-btn" id="btnSelectAll" title="Pilih/batal pilih semua">
+                    ☑️ Semua
+                </button>
+            </div>
+
+            <!-- Preview List -->
             <div class="preview-container visible" id="previewList">
                 <!-- Diisi dinamis oleh main.js -->
             </div>
-            <div class="mt-8" style="display:flex; gap:8px;">
+
+            <!-- Action Buttons -->
+            <div class="preview-actions">
                 <button class="btn btn-success btn-sm" id="btnInsert" style="flex:1;">
                     ✅ Insert ke Timeline
                 </button>
-                <button class="btn btn-secondary btn-sm" id="btnDiscard" style="flex-shrink:0;">
+                <button class="btn btn-secondary btn-sm" id="btnExportSrt" title="Simpan sebagai file .srt saja">
+                    💾 .srt
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btnDiscard">
                     ✖ Buang
                 </button>
             </div>

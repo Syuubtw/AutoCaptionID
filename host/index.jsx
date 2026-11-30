@@ -319,7 +319,7 @@ function exportSequenceAudio(useInOut) {
 /**
  * Mengimpor file .srt ke project dan membuat Caption Track di sequence aktif.
  * @param {string} srtPath - Path absolut file .srt (forward-slash)
- * @returns {string} JSON: { success, error }
+ * @returns {string} JSON: { success, captionTrackName, subtitleCount, error }
  */
 function injectCaptionTrack(srtPath) {
     try {
@@ -340,37 +340,37 @@ function injectCaptionTrack(srtPath) {
             return makeResult(false, "File .srt tidak ditemukan: " + normalizedPath);
         }
 
-        // Cari atau buat bin "AutoCaption_Generated"
-        var rootItem  = app.project.rootItem;
-        var targetBin = null;
-        var binName   = "AutoCaption_Generated";
-
-        for (var i = 0; i < rootItem.children.numItems; i++) {
-            var child = rootItem.children[i];
-            if (child.type === ProjectItemType.BIN && child.name === binName) {
-                targetBin = child;
-                break;
-            }
-        }
-
-        if (!targetBin) {
-            // Buat bin baru
-            app.project.rootItem.createBin(binName);
-            // Ambil bin yang baru dibuat
-            for (var j = 0; j < rootItem.children.numItems; j++) {
-                var ch = rootItem.children[j];
-                if (ch.type === ProjectItemType.BIN && ch.name === binName) {
-                    targetBin = ch;
-                    break;
+        // Baca jumlah subtitle dari file (untuk verifikasi nanti)
+        var expectedCount = 0;
+        try {
+            srtFile.open("r");
+            var content = srtFile.read();
+            srtFile.close();
+            // Hitung blok subtitle (baris yang hanya berisi angka diikuti baris timestamp)
+            var lines = content.split(/\n/);
+            for (var li = 0; li < lines.length; li++) {
+                if (/^\d+$/.test(lines[li].replace(/\r/, "").trim())) {
+                    if (li + 1 < lines.length && lines[li + 1].indexOf("-->") !== -1) {
+                        expectedCount++;
+                    }
                 }
             }
+        } catch (readErr) {
+            $.writeln("[AutoCaptionID] Warning: gagal membaca .srt untuk count: " + readErr);
         }
+
+        // ── Cari atau buat bin "AutoCaption_Generated" ──
+        var rootItem  = app.project.rootItem;
+        var targetBin = findOrCreateBin(rootItem, "AutoCaption_Generated");
 
         if (!targetBin) {
             return makeResult(false, "Gagal membuat bin AutoCaption_Generated.");
         }
 
-        // Import file .srt ke dalam bin
+        // ── Catat jumlah item sebelum import ──
+        var itemCountBefore = targetBin.children.numItems;
+
+        // ── Import file .srt ke dalam bin ──
         var importSuccess = app.project.importFiles(
             [normalizedPath],
             true,         // suppressUI
@@ -382,27 +382,105 @@ function injectCaptionTrack(srtPath) {
             return makeResult(false, "Gagal mengimpor file .srt ke project.");
         }
 
-        // Cari project item .srt yang baru diimpor
+        // ── Cari project item .srt yang baru diimpor ──
+        // Strategi: cari item baru yang belum ada sebelumnya
         var srtItem = null;
-        for (var k = 0; k < targetBin.children.numItems; k++) {
-            var binChild = targetBin.children[k];
-            if (binChild.name.indexOf("autocaption_output") !== -1) {
-                srtItem = binChild;
-                // Ambil yang terakhir (terbaru) jika ada duplikat
+        var itemCountAfter = targetBin.children.numItems;
+
+        if (itemCountAfter > itemCountBefore) {
+            // Ambil item terakhir (yang baru ditambahkan)
+            srtItem = targetBin.children[itemCountAfter - 1];
+        } else {
+            // Fallback: cari berdasarkan nama file
+            var searchName = normalizedPath.split("\\");
+            searchName = searchName[searchName.length - 1].replace(".srt", "");
+
+            for (var k = targetBin.children.numItems - 1; k >= 0; k--) {
+                var binChild = targetBin.children[k];
+                if (binChild.name.indexOf("autocaption") !== -1) {
+                    srtItem = binChild;
+                    break;
+                }
             }
         }
 
         if (!srtItem) {
-            return makeResult(false, "File .srt berhasil diimpor tapi tidak ditemukan di bin.");
+            return makeResult(false,
+                "File .srt berhasil diimpor tapi tidak ditemukan di bin. " +
+                "Items before: " + itemCountBefore + ", after: " + itemCountAfter
+            );
         }
 
-        // Buat caption track di sequence
-        // createCaptionTrack(projectItem, startAtTrackIndex)
+        // ── Rename item untuk kejelasan ──
+        var now = new Date();
+        var captionName = "Caption_" +
+            (now.getMonth() + 1) + "-" + now.getDate() + "_" +
+            now.getHours() + "h" + now.getMinutes() + "m";
+        try {
+            srtItem.name = captionName;
+        } catch (renameErr) {
+            // Rename gagal tidak fatal
+            captionName = srtItem.name;
+        }
+
+        // ── Buat caption track di sequence ──
         seq.createCaptionTrack(srtItem, 0);
 
-        return makeResult(true, {});
+        return makeResult(true, {
+            captionTrackName: captionName,
+            subtitleCount:    expectedCount,
+            binName:          "AutoCaption_Generated"
+        });
 
     } catch (e) {
         return makeResult(false, "Inject error: " + e.toString());
     }
+}
+
+
+// ============================================================
+//  Fungsi 3: Seek Player ke Posisi Tertentu
+// ============================================================
+
+/**
+ * Pindahkan playhead ke posisi tertentu di timeline.
+ * @param {string} ticksStr - Posisi dalam ticks
+ */
+function seekToPosition(ticksStr) {
+    try {
+        var seq = app.project.activeSequence;
+        if (seq) {
+            seq.setPlayerPosition(ticksStr);
+        }
+    } catch (e) {
+        // Non-fatal
+    }
+}
+
+
+// ============================================================
+//  Helper: Find or Create Bin
+// ============================================================
+
+function findOrCreateBin(parentItem, binName) {
+    // Cari bin yang sudah ada
+    for (var i = 0; i < parentItem.children.numItems; i++) {
+        var child = parentItem.children[i];
+        if (child.type === ProjectItemType.BIN && child.name === binName) {
+            return child;
+        }
+    }
+
+    // Buat bin baru
+    parentItem.createBin(binName);
+
+    // Cari kembali
+    for (var j = 0; j < parentItem.children.numItems; j++) {
+        var ch = parentItem.children[j];
+        if (ch.type === ProjectItemType.BIN && ch.name === binName) {
+            return ch;
+        }
+    }
+
+    return null;
 }

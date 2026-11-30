@@ -1,6 +1,13 @@
 /**
- * AutoCaptionID — Main Controller
- * Mengatur alur: UI → ExtendScript → AI Service → Indo Processor → SRT → Timeline
+ * AutoCaptionID — Main Controller (Fase 4)
+ * UI → ExtendScript → AI Service → Indo Processor → Preview/Edit → SRT → Timeline
+ *
+ * Fase 4 additions:
+ *   - Enhanced preview with select/merge/split/delete per segment
+ *   - Preview stats (count + duration)
+ *   - Export .srt file standalone
+ *   - Timestamped SRT filenames to avoid collisions
+ *   - Keyboard shortcut: Ctrl+Enter to insert
  */
 
 /* global CSInterface, GroqService, GeminiService, IndoProcessor, SrtBuilder */
@@ -8,10 +15,9 @@
 (function () {
     "use strict";
 
-    // ========== Inisialisasi CEP Interface ==========
     const csInterface = new CSInterface();
 
-    // ========== DOM References ==========
+    // ========== DOM ==========
     const DOM = {
         engineSelect:       document.getElementById("engineSelect"),
         groqKeyField:       document.getElementById("groqKeyField"),
@@ -34,18 +40,24 @@
         exportResultContent:document.getElementById("exportResultContent"),
         previewSection:     document.getElementById("previewSection"),
         previewList:        document.getElementById("previewList"),
+        previewStats:       document.getElementById("previewStats"),
         btnInsert:          document.getElementById("btnInsert"),
+        btnExportSrt:       document.getElementById("btnExportSrt"),
         btnDiscard:         document.getElementById("btnDiscard"),
+        btnMergeSelected:   document.getElementById("btnMergeSelected"),
+        btnSplitSelected:   document.getElementById("btnSplitSelected"),
+        btnDeleteSelected:  document.getElementById("btnDeleteSelected"),
+        btnSelectAll:       document.getElementById("btnSelectAll"),
     };
 
-    // State
-    let currentSegments = []; // Array of { index, start, end, text }
-    let currentSrtPath  = "";
+    // ========== State ==========
+    let currentSegments = [];   // Array of { index, start, end, text }
+    let selectedIndices = new Set(); // Indices of selected preview items
+    let originalTexts   = {};   // Track edits: index → original text
 
     // ========== Utilities ==========
 
     function setStatus(message, type) {
-        // type: "idle" | "working" | "success" | "error"
         DOM.statusBar.className = "status-bar" + (type !== "idle" ? " " + type : "");
         DOM.statusText.textContent = message;
     }
@@ -87,6 +99,16 @@
         } catch (_) {}
     }
 
+    function formatTimecode(seconds) {
+        const min = Math.floor(seconds / 60);
+        const sec = Math.floor(seconds % 60);
+        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+    }
+
+    function reindexSegments() {
+        currentSegments.forEach((seg, i) => { seg.index = i + 1; });
+    }
+
     // ========== ExtendScript Bridge ==========
 
     function evalScript(script) {
@@ -101,131 +123,74 @@
         });
     }
 
-    // ========== Sequence Info (Fase 2) ==========
+    // ========== Sequence Info ==========
 
     async function refreshSequenceInfo() {
         try {
             const raw = await evalScript("getSequenceInfo()");
             let info;
-            try {
-                info = JSON.parse(raw);
-            } catch (e) {
+            try { info = JSON.parse(raw); } catch (_) {
                 DOM.seqInfoContent.innerHTML =
-                    '<span class="text-muted" style="font-size:11px;">⚠️ Gagal membaca info sequence.</span>';
+                    '<span class="text-muted" style="font-size:11px;">⚠️ Gagal membaca info.</span>';
                 return;
             }
-
             if (!info.success) {
                 DOM.seqInfoContent.innerHTML =
                     '<span class="text-muted" style="font-size:11px;">❌ ' + info.error + '</span>';
                 return;
             }
-
             DOM.seqInfoContent.innerHTML = `
                 <div class="seq-info-grid">
                     <span class="seq-label">Nama:</span>
                     <span class="seq-value highlight">${info.name}</span>
-
                     <span class="seq-label">Durasi:</span>
                     <span class="seq-value">${info.durationFormatted} (${info.duration.toFixed(1)}s)</span>
-
-                    <span class="seq-label">Video Tracks:</span>
-                    <span class="seq-value">${info.videoTrackCount}</span>
-
-                    <span class="seq-label">Audio Tracks:</span>
-                    <span class="seq-value">${info.audioTrackCount}</span>
-
-                    <span class="seq-label">In/Out Set:</span>
+                    <span class="seq-label">Tracks:</span>
+                    <span class="seq-value">${info.videoTrackCount}V / ${info.audioTrackCount}A</span>
+                    <span class="seq-label">In/Out:</span>
                     <span class="seq-value ${info.hasInOut ? 'highlight' : ''}">${
                         info.hasInOut
-                            ? "✅ In: " + formatTimecode(info.inPoint) + " → Out: " + formatTimecode(info.outPoint)
-                            : "— (belum diset)"
+                            ? "✅ " + formatTimecode(info.inPoint) + " → " + formatTimecode(info.outPoint)
+                            : "— belum diset"
                     }</span>
-                </div>
-            `;
-
+                </div>`;
         } catch (err) {
-            console.error("[AutoCaptionID] refreshSequenceInfo:", err);
+            console.error("[AutoCaptionID]", err);
             DOM.seqInfoContent.innerHTML =
-                '<span class="text-muted" style="font-size:11px;">⚠️ CEP belum terhubung ke Premiere.</span>';
+                '<span class="text-muted" style="font-size:11px;">⚠️ CEP belum terhubung.</span>';
         }
     }
 
-    function formatTimecode(seconds) {
-        const min = Math.floor(seconds / 60);
-        const sec = Math.floor(seconds % 60);
-        return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
-    }
-
-    // ========== Test Export (Fase 2) ==========
+    // ========== Test Export ==========
 
     async function testExportAudio() {
         const settings = getSettings();
         lockUI(true);
         DOM.exportResultSection.classList.add("hidden");
-
         try {
             setStatus("🔧 Testing export audio…", "working");
-
             const useInOut = settings.exportScope === "inout" ? "true" : "false";
-            const exportResultRaw = await evalScript(
-                `exportSequenceAudio(${useInOut})`
-            );
+            const raw = await evalScript(`exportSequenceAudio(${useInOut})`);
+            const result = JSON.parse(raw);
+            if (!result.success) throw new Error(result.error);
 
-            let exportResult;
-            try {
-                exportResult = JSON.parse(exportResultRaw);
-            } catch (e) {
-                throw new Error("Gagal memparse hasil export: " + exportResultRaw);
-            }
-
-            if (!exportResult.success) {
-                throw new Error(exportResult.error || "Export audio gagal.");
-            }
-
-            // Tampilkan hasil test
-            let warningHtml = "";
-            if (exportResult.warning) {
-                warningHtml = `
-                    <span class="seq-label"></span>
-                    <span class="seq-value warning">⚠️ ${exportResult.warning}</span>
-                `;
-            }
-
+            let warningHtml = result.warning
+                ? `<span class="seq-label"></span><span class="seq-value warning">⚠️ ${result.warning}</span>`
+                : "";
             DOM.exportResultContent.innerHTML = `
                 <div class="export-result-grid">
-                    <span class="seq-label">Status:</span>
-                    <span class="seq-value success">✅ Export berhasil!</span>
-
-                    <span class="seq-label">Ukuran File:</span>
-                    <span class="seq-value">${exportResult.fileSizeMB} MB</span>
-
-                    <span class="seq-label">Durasi Audio:</span>
-                    <span class="seq-value">${exportResult.durationDisplay} (${exportResult.durationSec.toFixed(1)}s)</span>
-
-                    <span class="seq-label">Offset Start:</span>
-                    <span class="seq-value">${exportResult.startOffset.toFixed(2)}s</span>
-
+                    <span class="seq-label">Status:</span><span class="seq-value success">✅ Berhasil</span>
+                    <span class="seq-label">File:</span><span class="seq-value">${result.fileSizeMB} MB</span>
+                    <span class="seq-label">Durasi:</span><span class="seq-value">${result.durationDisplay}</span>
+                    <span class="seq-label">Offset:</span><span class="seq-value">${result.startOffset.toFixed(2)}s</span>
                     ${warningHtml}
                 </div>
-                <div class="file-path-display">📁 ${exportResult.audioPath}</div>
-            `;
-
+                <div class="file-path-display">📁 ${result.audioPath}</div>`;
             DOM.exportResultSection.classList.remove("hidden");
-            setStatus("✅ Test export selesai! File audio berhasil dibuat.", "success");
-
-            // Log untuk debugging
-            console.log("[AutoCaptionID] Test Export Result:", exportResult);
-
+            setStatus("✅ Test export selesai!", "success");
         } catch (err) {
-            console.error("[AutoCaptionID] Test export error:", err);
             setStatus("❌ " + err.message, "error");
-
-            DOM.exportResultContent.innerHTML = `
-                <div style="font-size:11px; color:var(--danger);">
-                    ❌ ${err.message}
-                </div>
-            `;
+            DOM.exportResultContent.innerHTML = `<div style="font-size:11px;color:var(--danger);">❌ ${err.message}</div>`;
             DOM.exportResultSection.classList.remove("hidden");
         } finally {
             lockUI(false);
@@ -237,14 +202,11 @@
     async function runPipeline() {
         const settings = getSettings();
 
-        // --- Validasi API Key ---
         if (settings.engine === "groq" && !settings.groqKey) {
-            setStatus("❌ Masukkan Groq API Key terlebih dahulu.", "error");
-            return;
+            setStatus("❌ Masukkan Groq API Key terlebih dahulu.", "error"); return;
         }
         if (settings.engine === "gemini" && !settings.geminiKey) {
-            setStatus("❌ Masukkan Gemini API Key terlebih dahulu.", "error");
-            return;
+            setStatus("❌ Masukkan Gemini API Key terlebih dahulu.", "error"); return;
         }
 
         saveKeysToStorage();
@@ -254,79 +216,40 @@
 
         try {
             // ── STEP 1: Export Audio ──
-            setStatus("1/3 ⏳ Mengekspor audio dari sequence…", "working");
-
+            setStatus("1/3 ⏳ Mengekspor audio…", "working");
             const useInOut = settings.exportScope === "inout" ? "true" : "false";
-            const exportResultRaw = await evalScript(
-                `exportSequenceAudio(${useInOut})`
-            );
+            const exportRaw = await evalScript(`exportSequenceAudio(${useInOut})`);
+            const exportResult = JSON.parse(exportRaw);
+            if (!exportResult.success) throw new Error(exportResult.error);
 
-            let exportResult;
-            try {
-                exportResult = JSON.parse(exportResultRaw);
-            } catch (e) {
-                throw new Error("Gagal memparse hasil export: " + exportResultRaw);
-            }
+            const audioPath   = exportResult.audioPath;
+            const startOffset = exportResult.startOffset || 0;
+            const fileSizeMB  = exportResult.fileSizeMB || 0;
 
-            if (!exportResult.success) {
-                throw new Error(exportResult.error || "Export audio gagal.");
-            }
-
-            // Cek warning ukuran file
-            if (exportResult.warning) {
-                console.warn("[AutoCaptionID]", exportResult.warning);
-            }
-
-            const audioPath    = exportResult.audioPath;
-            const startOffset  = exportResult.startOffset || 0;
-            const fileSizeMB   = exportResult.fileSizeMB || 0;
-
-            // Validasi ukuran untuk engine yang dipilih
             if (settings.engine === "groq" && fileSizeMB > 25) {
-                throw new Error(
-                    `File audio ${fileSizeMB} MB melebihi batas Groq (25 MB). ` +
-                    `Gunakan mode In-to-Out untuk export per bagian, ` +
-                    `atau pilih engine Gemini.`
-                );
+                throw new Error(`Audio ${fileSizeMB} MB > 25 MB limit Groq. Gunakan In-to-Out.`);
             }
             if (settings.engine === "gemini" && fileSizeMB > 20) {
-                throw new Error(
-                    `File audio ${fileSizeMB} MB melebihi batas Gemini inline (20 MB). ` +
-                    `Gunakan mode In-to-Out untuk export per bagian.`
-                );
+                throw new Error(`Audio ${fileSizeMB} MB > 20 MB limit Gemini. Gunakan In-to-Out.`);
             }
 
-            // ── STEP 2: Transkripsi Audio ──
-            setStatus("2/3 🤖 Mentranskripsi Bahasa Indonesia…", "working");
-
+            // ── STEP 2: Transkripsi ──
+            setStatus("2/3 🤖 Mentranskripsi…", "working");
             let wordTimestamps;
-
             if (settings.engine === "groq") {
-                wordTimestamps = await GroqService.transcribe(
-                    audioPath,
-                    settings.groqKey,
-                    settings.customPrompt
-                );
+                wordTimestamps = await GroqService.transcribe(audioPath, settings.groqKey, settings.customPrompt);
             } else {
-                wordTimestamps = await GeminiService.transcribe(
-                    audioPath,
-                    settings.geminiKey,
-                    settings.customPrompt
-                );
+                wordTimestamps = await GeminiService.transcribe(audioPath, settings.geminiKey, settings.customPrompt);
             }
-
             if (!wordTimestamps || wordTimestamps.length === 0) {
-                throw new Error("Transkripsi menghasilkan 0 kata. Pastikan audio mengandung suara.");
+                throw new Error("Transkripsi menghasilkan 0 kata.");
             }
 
-            // ── STEP 3: Post-Processing & Preview ──
-            setStatus("3/3 ✍️ Memproses & menyiapkan preview…", "working");
-
+            // ── STEP 3: Post-Processing ──
+            setStatus("3/3 ✍️ Memproses…", "working");
             const segments = IndoProcessor.process(wordTimestamps, {
-                maxWords:     settings.maxWords,
-                maxChars:     settings.maxChars,
-                style:        settings.style,
-                removeFiller: settings.removeFiller,
+                maxWords: settings.maxWords, maxChars: settings.maxChars,
+                style: settings.style, removeFiller: settings.removeFiller,
             });
 
             currentSegments = segments.map((seg, i) => ({
@@ -336,11 +259,12 @@
                 text:  seg.text,
             }));
 
-            showPreview(currentSegments);
-            setStatus(
-                `✅ Selesai! ${currentSegments.length} blok subtitle. Periksa lalu klik Insert.`,
-                "success"
-            );
+            // Store originals for edit tracking
+            originalTexts = {};
+            currentSegments.forEach(seg => { originalTexts[seg.index] = seg.text; });
+
+            showPreview();
+            setStatus(`✅ ${currentSegments.length} blok subtitle siap. Edit lalu Insert.`, "success");
 
         } catch (err) {
             console.error("[AutoCaptionID]", err);
@@ -350,33 +274,15 @@
         }
     }
 
-    // ========== Preview UI ==========
+    // ===================================================================
+    //  PREVIEW UI (Fase 4 — Enhanced)
+    // ===================================================================
 
-    function showPreview(segments) {
-        DOM.previewList.innerHTML = "";
-        segments.forEach((seg, i) => {
-            const item = document.createElement("div");
-            item.className = "preview-item";
-
-            const timeEl = document.createElement("span");
-            timeEl.className = "preview-time";
-            timeEl.textContent = SrtBuilder.formatTime(seg.start) + " → " +
-                                 SrtBuilder.formatTime(seg.end);
-
-            const textEl = document.createElement("span");
-            textEl.className = "preview-text";
-            textEl.contentEditable = "true";
-            textEl.spellcheck = false;
-            textEl.textContent = seg.text;
-            textEl.addEventListener("input", () => {
-                currentSegments[i].text = textEl.textContent;
-            });
-
-            item.appendChild(timeEl);
-            item.appendChild(textEl);
-            DOM.previewList.appendChild(item);
-        });
-
+    function showPreview() {
+        selectedIndices.clear();
+        renderPreviewList();
+        updatePreviewStats();
+        updateToolbarState();
         DOM.previewSection.style.display = "";
     }
 
@@ -384,48 +290,320 @@
         DOM.previewSection.style.display = "none";
         DOM.previewList.innerHTML = "";
         currentSegments = [];
-        currentSrtPath = "";
+        selectedIndices.clear();
+        originalTexts = {};
     }
 
-    // ========== Insert to Timeline ==========
+    function renderPreviewList() {
+        DOM.previewList.innerHTML = "";
+
+        currentSegments.forEach((seg, i) => {
+            const item = document.createElement("div");
+            item.className = "preview-item" + (selectedIndices.has(i) ? " selected" : "");
+            item.dataset.idx = i;
+
+            // Index badge (click to select)
+            const indexEl = document.createElement("span");
+            indexEl.className = "preview-index";
+            indexEl.textContent = seg.index;
+            indexEl.title = "Klik untuk memilih";
+            indexEl.addEventListener("click", (e) => {
+                e.stopPropagation();
+                toggleSelect(i);
+            });
+
+            // Timecode
+            const timeEl = document.createElement("span");
+            timeEl.className = "preview-time";
+            timeEl.textContent = SrtBuilder.formatTime(seg.start) + " → " +
+                                 SrtBuilder.formatTime(seg.end);
+            timeEl.title = "Klik untuk seek di timeline";
+            timeEl.addEventListener("click", (e) => {
+                e.stopPropagation();
+                seekToTime(seg.start);
+            });
+
+            // Editable text
+            const textEl = document.createElement("span");
+            textEl.className = "preview-text";
+            if (originalTexts[seg.index] && seg.text !== originalTexts[seg.index]) {
+                textEl.classList.add("edited");
+            }
+            textEl.contentEditable = "true";
+            textEl.spellcheck = false;
+            textEl.textContent = seg.text;
+            textEl.addEventListener("input", () => {
+                currentSegments[i].text = textEl.textContent;
+                // Mark as edited
+                if (originalTexts[seg.index] && textEl.textContent !== originalTexts[seg.index]) {
+                    textEl.classList.add("edited");
+                } else {
+                    textEl.classList.remove("edited");
+                }
+                updatePreviewStats();
+            });
+            textEl.addEventListener("keydown", (e) => {
+                // Enter = confirm & move to next, Shift+Enter = newline in SRT
+                if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    // Focus next text
+                    const nextItem = item.nextElementSibling;
+                    if (nextItem) {
+                        const nextText = nextItem.querySelector(".preview-text");
+                        if (nextText) nextText.focus();
+                    }
+                }
+            });
+
+            // Delete button (per row)
+            const delBtn = document.createElement("button");
+            delBtn.className = "preview-delete-btn";
+            delBtn.textContent = "✕";
+            delBtn.title = "Hapus blok ini";
+            delBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                deleteSegment(i);
+            });
+
+            item.appendChild(indexEl);
+            item.appendChild(timeEl);
+            item.appendChild(textEl);
+            item.appendChild(delBtn);
+            DOM.previewList.appendChild(item);
+        });
+    }
+
+    function updatePreviewStats() {
+        if (currentSegments.length === 0) {
+            DOM.previewStats.textContent = "";
+            return;
+        }
+        const count = currentSegments.length;
+        const totalDuration = currentSegments.reduce((sum, s) => sum + (s.end - s.start), 0);
+        const totalChars = currentSegments.reduce((sum, s) => sum + s.text.length, 0);
+        const edited = currentSegments.filter(
+            (s) => originalTexts[s.index] && s.text !== originalTexts[s.index]
+        ).length;
+
+        let statsText = `${count} blok • ${formatTimecode(totalDuration)} • ${totalChars} kar`;
+        if (edited > 0) statsText += ` • ${edited} diedit`;
+        if (selectedIndices.size > 0) statsText += ` • ${selectedIndices.size} dipilih`;
+
+        DOM.previewStats.textContent = statsText;
+    }
+
+    // ── Selection ──
+
+    function toggleSelect(index) {
+        if (selectedIndices.has(index)) {
+            selectedIndices.delete(index);
+        } else {
+            selectedIndices.add(index);
+        }
+        // Update visual
+        const items = DOM.previewList.querySelectorAll(".preview-item");
+        items.forEach((el, i) => {
+            el.classList.toggle("selected", selectedIndices.has(i));
+        });
+        updateToolbarState();
+        updatePreviewStats();
+    }
+
+    function selectAll() {
+        if (selectedIndices.size === currentSegments.length) {
+            // Deselect all
+            selectedIndices.clear();
+        } else {
+            currentSegments.forEach((_, i) => selectedIndices.add(i));
+        }
+        const items = DOM.previewList.querySelectorAll(".preview-item");
+        items.forEach((el, i) => {
+            el.classList.toggle("selected", selectedIndices.has(i));
+        });
+        updateToolbarState();
+        updatePreviewStats();
+    }
+
+    function updateToolbarState() {
+        const count = selectedIndices.size;
+        DOM.btnDeleteSelected.disabled = count === 0;
+        DOM.btnSplitSelected.disabled  = count !== 1;
+
+        // Merge: need exactly 2 adjacent segments
+        let canMerge = false;
+        if (count === 2) {
+            const sorted = Array.from(selectedIndices).sort((a, b) => a - b);
+            canMerge = (sorted[1] - sorted[0] === 1);
+        }
+        DOM.btnMergeSelected.disabled = !canMerge;
+    }
+
+    // ── Segment Operations ──
+
+    function deleteSegment(index) {
+        currentSegments.splice(index, 1);
+        selectedIndices.delete(index);
+        // Adjust selected indices
+        const newSelected = new Set();
+        selectedIndices.forEach(i => {
+            if (i > index) newSelected.add(i - 1);
+            else if (i < index) newSelected.add(i);
+        });
+        selectedIndices = newSelected;
+        reindexSegments();
+        renderPreviewList();
+        updatePreviewStats();
+        updateToolbarState();
+    }
+
+    function deleteSelected() {
+        if (selectedIndices.size === 0) return;
+        // Delete from highest index first to avoid shift issues
+        const sorted = Array.from(selectedIndices).sort((a, b) => b - a);
+        sorted.forEach(i => currentSegments.splice(i, 1));
+        selectedIndices.clear();
+        reindexSegments();
+        renderPreviewList();
+        updatePreviewStats();
+        updateToolbarState();
+    }
+
+    function mergeSelected() {
+        if (selectedIndices.size !== 2) return;
+        const sorted = Array.from(selectedIndices).sort((a, b) => a - b);
+        if (sorted[1] - sorted[0] !== 1) return;
+
+        const first  = currentSegments[sorted[0]];
+        const second = currentSegments[sorted[1]];
+
+        first.text = first.text + " " + second.text;
+        first.end  = second.end;
+
+        currentSegments.splice(sorted[1], 1);
+        selectedIndices.clear();
+        reindexSegments();
+        renderPreviewList();
+        updatePreviewStats();
+        updateToolbarState();
+        setStatus(`🔗 Blok ${sorted[0] + 1} & ${sorted[1] + 1} digabung.`, "success");
+    }
+
+    function splitSelected() {
+        if (selectedIndices.size !== 1) return;
+        const idx = Array.from(selectedIndices)[0];
+        const seg = currentSegments[idx];
+
+        const words = seg.text.split(/\s+/);
+        if (words.length < 2) {
+            setStatus("⚠️ Blok hanya 1 kata, tidak bisa dipecah.", "error");
+            return;
+        }
+
+        const mid = Math.ceil(words.length / 2);
+        const firstHalf  = words.slice(0, mid).join(" ");
+        const secondHalf = words.slice(mid).join(" ");
+
+        // Split timestamp proportionally
+        const totalDur = seg.end - seg.start;
+        const ratio    = mid / words.length;
+        const splitTime = seg.start + totalDur * ratio;
+
+        const newSeg1 = { index: 0, start: seg.start, end: splitTime,  text: firstHalf };
+        const newSeg2 = { index: 0, start: splitTime,  end: seg.end,   text: secondHalf };
+
+        currentSegments.splice(idx, 1, newSeg1, newSeg2);
+        selectedIndices.clear();
+        reindexSegments();
+        renderPreviewList();
+        updatePreviewStats();
+        updateToolbarState();
+        setStatus(`✂️ Blok dipecah jadi 2.`, "success");
+    }
+
+    // ── Seek to Timecode in Premiere ──
+
+    async function seekToTime(seconds) {
+        try {
+            // Konversi detik ke ticks untuk Premiere
+            await evalScript(`
+                (function() {
+                    var seq = app.project.activeSequence;
+                    if (seq) {
+                        var ticks = ${Math.round(seconds * 254016000000)};
+                        seq.setPlayerPosition(String(ticks));
+                    }
+                })()
+            `);
+        } catch (_) {
+            // Gagal seek bukan error kritis
+            console.warn("[AutoCaptionID] Seek gagal, tidak masalah.");
+        }
+    }
+
+    // ===================================================================
+    //  INSERT TO TIMELINE (Fase 4 — Enhanced)
+    // ===================================================================
 
     async function insertToTimeline() {
         if (currentSegments.length === 0) return;
+
+        // Filter out empty segments
+        const validSegments = currentSegments.filter(s => s.text && s.text.trim().length > 0);
+        if (validSegments.length === 0) {
+            setStatus("⚠️ Semua blok kosong. Tidak ada yang bisa diinsert.", "error");
+            return;
+        }
 
         lockUI(true);
         DOM.btnInsert.disabled = true;
         setStatus("⏳ Menulis .srt dan memasukkan ke timeline…", "working");
 
         try {
-            const srtContent = SrtBuilder.build(currentSegments);
+            // Reindex valid segments
+            validSegments.forEach((seg, i) => { seg.index = i + 1; });
 
+            const srtContent = SrtBuilder.build(validSegments);
+
+            // Validasi SRT sebelum inject
+            const validation = SrtBuilder.validate(srtContent);
+            if (!validation.valid) {
+                console.error("[AutoCaptionID] SRT validation errors:", validation.errors);
+                throw new Error(
+                    "SRT tidak valid: " + validation.errors[0] +
+                    (validation.errors.length > 1 ? ` (+${validation.errors.length - 1} error lain)` : "")
+                );
+            }
+
+            // Tulis SRT dengan nama timestamped agar tidak bentrok
             const fs   = require("fs");
             const path = require("path");
             const os   = require("os");
 
-            const srtPath = path.join(os.tmpdir(), "autocaption_output.srt");
+            const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+            const srtFileName = `autocaption_${timestamp}.srt`;
+            const srtPath = path.join(os.tmpdir(), srtFileName);
             fs.writeFileSync(srtPath, srtContent, "utf-8");
-            currentSrtPath = srtPath;
 
+            console.log("[AutoCaptionID] SRT written:", srtPath,
+                        `(${validSegments.length} subtitles, ${srtContent.length} bytes)`);
+
+            // Inject ke Premiere
             const escapedPath = srtPath.replace(/\\/g, "/");
-            const injectResultRaw = await evalScript(
-                `injectCaptionTrack("${escapedPath}")`
-            );
-
-            let injectResult;
-            try {
-                injectResult = JSON.parse(injectResultRaw);
-            } catch (e) {
-                throw new Error("Gagal memparse hasil inject: " + injectResultRaw);
-            }
+            const injectRaw = await evalScript(`injectCaptionTrack("${escapedPath}")`);
+            const injectResult = JSON.parse(injectRaw);
 
             if (!injectResult.success) {
                 throw new Error(injectResult.error || "Inject caption gagal.");
             }
 
-            cleanupTempFiles();
+            // Cleanup semua temp files
+            cleanupTempFiles(srtPath);
+
             hidePreview();
-            setStatus("🎉 Caption berhasil dipasang di timeline!", "success");
+            setStatus(
+                `🎉 ${validSegments.length} caption berhasil dipasang di timeline!`,
+                "success"
+            );
 
         } catch (err) {
             console.error("[AutoCaptionID] Insert error:", err);
@@ -436,7 +614,49 @@
         }
     }
 
-    function cleanupTempFiles() {
+    // ========== Export SRT Only ==========
+
+    function exportSrtFile() {
+        if (currentSegments.length === 0) return;
+
+        const validSegments = currentSegments.filter(s => s.text && s.text.trim().length > 0);
+        if (validSegments.length === 0) {
+            setStatus("⚠️ Semua blok kosong.", "error");
+            return;
+        }
+
+        validSegments.forEach((seg, i) => { seg.index = i + 1; });
+        const srtContent = SrtBuilder.build(validSegments);
+
+        try {
+            const fs   = require("fs");
+            const path = require("path");
+            const os   = require("os");
+
+            const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+            const srtPath = path.join(os.homedir(), "Desktop", `AutoCaption_${timestamp}.srt`);
+            fs.writeFileSync(srtPath, srtContent, "utf-8");
+
+            setStatus(`💾 SRT disimpan ke Desktop: ${path.basename(srtPath)}`, "success");
+            console.log("[AutoCaptionID] SRT exported:", srtPath);
+        } catch (err) {
+            // Fallback ke temp folder
+            try {
+                const fs   = require("fs");
+                const path = require("path");
+                const os   = require("os");
+                const srtPath = path.join(os.tmpdir(), "autocaption_export.srt");
+                fs.writeFileSync(srtPath, srtContent, "utf-8");
+                setStatus(`💾 SRT disimpan: ${srtPath}`, "success");
+            } catch (e2) {
+                setStatus("❌ Gagal menyimpan SRT: " + e2.message, "error");
+            }
+        }
+    }
+
+    // ========== Cleanup ==========
+
+    function cleanupTempFiles(extraFile) {
         try {
             const fs   = require("fs");
             const path = require("path");
@@ -449,9 +669,28 @@
                 path.join(tmpDir, "autocaption_output.srt"),
             ];
 
+            if (extraFile) filesToClean.push(extraFile);
+
             filesToClean.forEach((f) => {
                 try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
             });
+
+            // Also clean old timestamped SRT files (> 1 hour old)
+            try {
+                const files = fs.readdirSync(tmpDir);
+                const oneHourAgo = Date.now() - 3600000;
+                files.forEach((name) => {
+                    if (name.startsWith("autocaption_") && name.endsWith(".srt")) {
+                        const fullPath = path.join(tmpDir, name);
+                        try {
+                            const stat = fs.statSync(fullPath);
+                            if (stat.mtimeMs < oneHourAgo) {
+                                fs.unlinkSync(fullPath);
+                            }
+                        } catch (_) {}
+                    }
+                });
+            } catch (_) {}
         } catch (_) {}
     }
 
@@ -468,6 +707,7 @@
     DOM.btnRefreshSeq.addEventListener("click", refreshSequenceInfo);
 
     DOM.btnInsert.addEventListener("click", insertToTimeline);
+    DOM.btnExportSrt.addEventListener("click", exportSrtFile);
     DOM.btnDiscard.addEventListener("click", () => {
         hidePreview();
         cleanupTempFiles();
@@ -475,14 +715,27 @@
         setStatus("Siap. Buka sequence lalu klik Generate.", "idle");
     });
 
+    // Toolbar
+    DOM.btnMergeSelected.addEventListener("click", mergeSelected);
+    DOM.btnSplitSelected.addEventListener("click", splitSelected);
+    DOM.btnDeleteSelected.addEventListener("click", deleteSelected);
+    DOM.btnSelectAll.addEventListener("click", selectAll);
+
+    // Keyboard shortcut: Ctrl+Enter = Insert to Timeline
+    document.addEventListener("keydown", (e) => {
+        if (e.ctrlKey && e.key === "Enter" && currentSegments.length > 0) {
+            e.preventDefault();
+            insertToTimeline();
+        }
+    });
+
     // ========== Init ==========
     loadKeysFromStorage();
 
     const hostEnv = csInterface.getHostEnvironment();
     console.log("[AutoCaptionID] Host:", hostEnv.appName, hostEnv.appVersion);
-    console.log("[AutoCaptionID] Panel loaded ✓");
+    console.log("[AutoCaptionID] Panel loaded ✓ (Fase 4)");
 
-    // Auto-refresh sequence info saat panel dibuka
     setTimeout(refreshSequenceInfo, 500);
 
 })();
