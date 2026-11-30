@@ -131,8 +131,8 @@
                 return { valid: false, error: "Groq API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };
             }
         } else if (engine === "gemini") {
-            if (!trimmed.startsWith("AIza")) {
-                return { valid: false, error: "Gemini API Key harus diawali dengan \"AIza\". Periksa kembali key Anda." };
+            if (!trimmed.startsWith("AIza") && !trimmed.startsWith("AQ.")) {
+                return { valid: false, error: "Gemini API Key harus diawali dengan \"AIza\" atau \"AQ.\". Periksa kembali key Anda." };
             }
             if (trimmed.length < 30) {
                 return { valid: false, error: "Gemini API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };

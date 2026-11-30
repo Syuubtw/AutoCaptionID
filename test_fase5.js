@@ -57,8 +57,8 @@ function validateApiKey(engine, key) {
             return { valid: false, error: "Groq API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };
         }
     } else if (engine === "gemini") {
-        if (!trimmed.startsWith("AIza")) {
-            return { valid: false, error: 'Gemini API Key harus diawali dengan "AIza". Periksa kembali key Anda.' };
+        if (!trimmed.startsWith("AIza") && !trimmed.startsWith("AQ.")) {
+            return { valid: false, error: 'Gemini API Key harus diawali dengan "AIza" atau "AQ.". Periksa kembali key Anda.' };
         }
         if (trimmed.length < 30) {
             return { valid: false, error: "Gemini API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };
@@ -117,8 +117,13 @@ test("Gemini: too short → invalid", () => {
     assertContains(r.error, "pendek");
 });
 
-test("Gemini: valid key → passes", () => {
+test("Gemini: valid key (AIza) → passes", () => {
     const r = validateApiKey("gemini", "AIzaSyB1234567890abcdefghijklmnop");
+    assert(r.valid);
+});
+
+test("Gemini: valid key (AQ.) → passes", () => {
+    const r = validateApiKey("gemini", "AQ.Ab8RN6L-2GI2dAhNKMr3j_SHxADTDeBlq_sIY4A");
     assert(r.valid);
 });
 
