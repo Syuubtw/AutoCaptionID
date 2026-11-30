@@ -836,11 +836,7 @@
     const btnOpenBrowser = document.getElementById("btnOpenBrowser");
     if (btnOpenBrowser) {
         btnOpenBrowser.addEventListener("click", () => {
-            window.open(
-                "browser.html",
-                "AutoCaptionMiniBrowser",
-                "width=1024,height=680,resizable=yes,scrollbars=yes"
-            );
+            csInterface.requestOpenExtension("com.niceandir.autocaptionid.browser");
         });
     }
 
