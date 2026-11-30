@@ -575,6 +575,84 @@ textarea {
     margin-top: 6px;
 }
 
+/* ---------- Font Guide (CapCut Presets) ---------- */
+.font-guide-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    list-style: none;
+    margin-bottom: 0;
+}
+
+.font-guide-summary::-webkit-details-marker {
+    display: none;
+}
+
+.font-guide-section[open] .font-guide-summary {
+    margin-bottom: 8px;
+}
+
+.font-guide-section[open] .font-guide-chevron {
+    transform: rotate(180deg);
+}
+
+.font-guide-chevron {
+    font-size: 11px;
+    transition: transform var(--transition);
+}
+
+.font-guide-note {
+    font-size: 10px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    margin-bottom: 8px;
+}
+
+.font-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.font-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.font-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.font-name {
+    font-size: 12px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.font-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.font-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
 /* ---------- Utility ---------- */
 .hidden { display: none !important; }
 .mt-8 { margin-top: 8px; }

@@ -848,6 +848,38 @@
     DOM.btnDeleteSelected.addEventListener("click", deleteSelected);
     DOM.btnSelectAll.addEventListener("click", selectAll);
 
+    // Font Guide: Copy font name & open download page
+    const fontListEl = document.getElementById("fontList");
+    if (fontListEl) {
+        fontListEl.addEventListener("click", (e) => {
+            const copyBtn = e.target.closest(".btn-copy-font");
+            if (copyBtn) {
+                const fontName = copyBtn.dataset.font;
+                const done = () => {
+                    const orig = copyBtn.textContent;
+                    copyBtn.textContent = "✓";
+                    setTimeout(() => { copyBtn.textContent = orig; }, 1200);
+                    setStatus(`🎨 Nama font "${fontName}" disalin! Paste di panel Properties Premiere.`, "success");
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(fontName).then(done).catch(() => {});
+                } else {
+                    const ta = document.createElement("textarea");
+                    ta.value = fontName;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand("copy"); done(); } catch (_) {}
+                    document.body.removeChild(ta);
+                }
+                return;
+            }
+            const dlBtn = e.target.closest(".btn-dl-font");
+            if (dlBtn && dlBtn.dataset.url) {
+                csInterface.openURLInDefaultBrowser(dlBtn.dataset.url);
+            }
+        });
+    }
+
     // Keyboard shortcut: Ctrl+Enter = Insert to Timeline
     document.addEventListener("keydown", (e) => {
         if (e.ctrlKey && e.key === "Enter" && currentSegments.length > 0) {
