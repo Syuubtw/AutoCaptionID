@@ -22,6 +22,7 @@ var GeminiService = (function () {
     var MODEL       = "gemini-3.8-flash";
     var MAX_SIZE_MB = 20;
     var MAX_RETRIES = 2;
+    var TIMEOUT_MS  = 45000; // 45 detik batas tunggu per request
 
     /**
      * Mentranskripsi file audio menggunakan Google Gemini API.
@@ -133,12 +134,17 @@ var GeminiService = (function () {
         let lastError;
 
         for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
             try {
                 const response = await fetch(endpoint, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(requestBody),
+                    signal: controller.signal,
                 });
+                clearTimeout(timer);
 
                 if (response.status === 429 && attempt < MAX_RETRIES) {
                     const wait = 5000 * attempt;
@@ -168,7 +174,15 @@ var GeminiService = (function () {
                 return _extractWords(data);
 
             } catch (err) {
-                lastError = err;
+                clearTimeout(timer);
+                if (err.name === "AbortError") {
+                    lastError = new Error(
+                        "Request timeout (>45 detik). Server Gemini sedang lambat/penuh. " +
+                        "Coba lagi atau gunakan engine Groq."
+                    );
+                } else {
+                    lastError = err;
+                }
                 if (err.statusCode && err.statusCode < 500 && err.statusCode !== 429) {
                     throw err;
                 }
