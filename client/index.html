@@ -13,10 +13,38 @@
         <div class="panel-header">
             <h1>🎬 Auto Caption ID</h1>
             <div class="header-actions">
-                <button type="button" class="toolbar-btn" id="btnOpenBrowser" title="Buka Mini Browser (Overlay)">🌐 Browser</button>
+                <button type="button" class="toolbar-btn" id="btnOpenBrowser" title="Buka / Tutup Mini Browser">🌐 Browser</button>
                 <span class="version-badge">v1.1.0</span>
             </div>
         </div>
+
+        <!-- ===== In-Panel Mini Browser (Hidden by default) ===== -->
+        <div class="mini-browser hidden" id="browserTab">
+            <form class="browser-bar" id="navForm">
+                <button type="button" class="toolbar-btn" id="btnBrBack" title="Kembali">◀</button>
+                <button type="button" class="toolbar-btn" id="btnBrFwd" title="Maju">▶</button>
+                <button type="button" class="toolbar-btn" id="btnBrReload" title="Muat Ulang">↻</button>
+                <input type="text" id="brUrlInput" class="browser-url-input"
+                       placeholder="Ketik URL / cari Google…"
+                       value="https://www.wikipedia.org" />
+                <button type="submit" class="toolbar-btn">Go</button>
+                <button type="button" class="toolbar-btn" id="btnBrExternal" title="Buka di Browser Luar (Chrome/Edge)">↗️</button>
+            </form>
+            <div class="bookmark-bar" id="brBookmarks">
+                <button type="button" class="toolbar-btn" data-url="https://www.wikipedia.org">📖 Wiki</button>
+                <button type="button" class="toolbar-btn" data-url="https://www.dafont.com">🔤 DaFont</button>
+                <button type="button" class="toolbar-btn" data-url="https://fonts.google.com">🎨 Fonts</button>
+                <button type="button" class="toolbar-btn" data-url="https://pixabay.com/sound-effects/">🔊 SFX</button>
+                <button type="button" class="toolbar-btn" data-url="https://www.youtube.com">▶️ YT</button>
+            </div>
+            <div class="browser-hint">
+                💡 Jika situs memblokir embed (layar kosong), klik <b>↗️</b> untuk buka di Chrome/Edge.
+            </div>
+            <iframe class="browser-iframe" id="brFrame"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+        </div>
+
+        <div id="captionTab" class="caption-tab">
 
         <!-- ===== API Configuration ===== -->
         <div class="section">
@@ -285,6 +313,8 @@
                 </button>
             </div>
         </div>
+
+        </div><!-- end #captionTab -->
 
     </div>
 

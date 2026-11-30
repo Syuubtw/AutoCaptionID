@@ -834,9 +834,92 @@
     DOM.btnRefreshSeq.addEventListener("click", refreshSequenceInfo);
 
     const btnOpenBrowser = document.getElementById("btnOpenBrowser");
-    if (btnOpenBrowser) {
+    const browserTab     = document.getElementById("browserTab");
+    const captionTab     = document.getElementById("captionTab");
+    const brFrame        = document.getElementById("brFrame");
+    const brUrlInput     = document.getElementById("brUrlInput");
+    const navForm        = document.getElementById("navForm");
+    let brLoadedOnce     = false;
+    const brHistory      = ["https://www.wikipedia.org"];
+    let brHistIdx        = 0;
+
+    function normalizeBrowserUrl(raw) {
+        const text = (raw || "").trim();
+        if (!text) return "https://www.wikipedia.org";
+        if (/^https?:\/\//i.test(text)) return text;
+        if (/^[^\s]+\.[^\s]{2,}$/.test(text)) return "https://" + text;
+        return "https://www.google.com/search?q=" + encodeURIComponent(text);
+    }
+
+    function navigateBrowser(raw) {
+        const target = normalizeBrowserUrl(raw);
+        brUrlInput.value = target;
+        if (brHistory[brHistIdx] !== target) {
+            brHistory.splice(brHistIdx + 1);
+            brHistory.push(target);
+            brHistIdx = brHistory.length - 1;
+        }
+        brFrame.src = target;
+    }
+
+    if (btnOpenBrowser && browserTab && captionTab) {
         btnOpenBrowser.addEventListener("click", () => {
-            csInterface.requestOpenExtension("com.niceandir.autocaptionid.browser");
+            const opening = browserTab.classList.contains("hidden");
+            browserTab.classList.toggle("hidden", !opening);
+            captionTab.classList.toggle("hidden", opening);
+            btnOpenBrowser.textContent = opening ? "🎬 Caption" : "🌐 Browser";
+            if (opening && !brLoadedOnce) {
+                brLoadedOnce = true;
+                brFrame.src = brUrlInput.value;
+            }
+        });
+    }
+
+    if (navForm) {
+        navForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            navigateBrowser(brUrlInput.value);
+        });
+    }
+
+    const btnBrBack     = document.getElementById("btnBrBack");
+    const btnBrFwd      = document.getElementById("btnBrFwd");
+    const btnBrReload   = document.getElementById("btnBrReload");
+    const btnBrExternal = document.getElementById("btnBrExternal");
+    const brBookmarks   = document.getElementById("brBookmarks");
+
+    if (btnBrBack) {
+        btnBrBack.addEventListener("click", () => {
+            if (brHistIdx > 0) {
+                brHistIdx--;
+                brUrlInput.value = brHistory[brHistIdx];
+                brFrame.src = brHistory[brHistIdx];
+            }
+        });
+    }
+    if (btnBrFwd) {
+        btnBrFwd.addEventListener("click", () => {
+            if (brHistIdx < brHistory.length - 1) {
+                brHistIdx++;
+                brUrlInput.value = brHistory[brHistIdx];
+                brFrame.src = brHistory[brHistIdx];
+            }
+        });
+    }
+    if (btnBrReload) {
+        btnBrReload.addEventListener("click", () => {
+            brFrame.src = normalizeBrowserUrl(brUrlInput.value);
+        });
+    }
+    if (btnBrExternal) {
+        btnBrExternal.addEventListener("click", () => {
+            csInterface.openURLInDefaultBrowser(normalizeBrowserUrl(brUrlInput.value));
+        });
+    }
+    if (brBookmarks) {
+        brBookmarks.addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-url]");
+            if (btn) navigateBrowser(btn.dataset.url);
         });
     }
 
