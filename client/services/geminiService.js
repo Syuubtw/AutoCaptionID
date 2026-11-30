@@ -227,10 +227,17 @@ var GeminiService = (function () {
                     !/tts|image|embedding|robotics|computer-use|live|native-audio/i.test(name)
                 );
 
-            // Prioritaskan varian flash terlebih dahulu
-            const flashModels = models.filter(n => n.includes("flash"));
-            const otherModels = models.filter(n => !n.includes("flash"));
-            return [...flashModels, ...otherModels].slice(0, 4);
+            // Prioritaskan varian 3.x & flash terbaru terlebih dahulu
+            const score = (name) => {
+                let s = 0;
+                if (name.includes("flash")) s += 10;
+                if (/gemini-3/.test(name)) s += 20;
+                if (name.includes("3.5-flash-lite")) s += 5;
+                if (/gemini-2\.0|gemini-2\.5/.test(name)) s -= 10;
+                return s;
+            };
+            models.sort((a, b) => score(b) - score(a));
+            return models.slice(0, 10);
         } catch (_) {
             return [];
         }
