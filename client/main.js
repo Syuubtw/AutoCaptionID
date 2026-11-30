@@ -1,12 +1,13 @@
 /**
- * AutoCaptionID — Main Controller (Fase 4)
+ * AutoCaptionID — Main Controller (Fase 5)
  * UI → ExtendScript → AI Service → Indo Processor → Preview/Edit → SRT → Timeline
  *
- * Fase 4 additions:
- *   - Enhanced preview with select/merge/split/delete per segment
- *   - Preview stats (count + duration)
- *   - Export .srt file standalone
- *   - Timestamped SRT filenames to avoid collisions
+ * Fase 5 additions:
+ *   - API key format validation (gsk_ for Groq, AIza for Gemini)
+ *   - Network connectivity pre-check before transcription
+ *   - Premiere version compatibility check on load
+ *   - Audio size guard with bitrate suggestion
+ *   - Progress elapsed time counter
  *   - Keyboard shortcut: Ctrl+Enter to insert
  */
 
@@ -48,6 +49,8 @@
         btnSplitSelected:   document.getElementById("btnSplitSelected"),
         btnDeleteSelected:  document.getElementById("btnDeleteSelected"),
         btnSelectAll:       document.getElementById("btnSelectAll"),
+        progressTrack:      document.getElementById("progressTrack"),
+        progressFill:       document.getElementById("progressFill"),
     };
 
     // ========== State ==========
@@ -107,6 +110,93 @@
 
     function reindexSegments() {
         currentSegments.forEach((seg, i) => { seg.index = i + 1; });
+    }
+
+    // ========== Validation Helpers (Fase 5) ==========
+
+    /**
+     * Validate API key format before sending requests.
+     * Groq keys start with "gsk_", Gemini keys start with "AIza".
+     */
+    function validateApiKey(engine, key) {
+        if (!key || key.trim().length === 0) {
+            return { valid: false, error: "API Key tidak boleh kosong." };
+        }
+        const trimmed = key.trim();
+        if (engine === "groq") {
+            if (!trimmed.startsWith("gsk_")) {
+                return { valid: false, error: "Groq API Key harus diawali dengan \"gsk_\". Periksa kembali key Anda." };
+            }
+            if (trimmed.length < 20) {
+                return { valid: false, error: "Groq API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };
+            }
+        } else if (engine === "gemini") {
+            if (!trimmed.startsWith("AIza")) {
+                return { valid: false, error: "Gemini API Key harus diawali dengan \"AIza\". Periksa kembali key Anda." };
+            }
+            if (trimmed.length < 30) {
+                return { valid: false, error: "Gemini API Key terlalu pendek. Pastikan Anda menyalin key yang lengkap." };
+            }
+        }
+        return { valid: true };
+    }
+
+    /**
+     * Quick network connectivity check by pinging the target API.
+     * Returns { ok: boolean, error?: string }
+     */
+    async function checkNetwork(engine) {
+        const url = engine === "groq"
+            ? "https://api.groq.com/"
+            : "https://generativelanguage.googleapis.com/";
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            await fetch(url, { method: "HEAD", mode: "no-cors", signal: controller.signal });
+            clearTimeout(timer);
+            return { ok: true };
+        } catch (err) {
+            return {
+                ok: false,
+                error: `Tidak bisa terhubung ke ${engine === "groq" ? "Groq" : "Gemini"} API. ` +
+                       "Periksa koneksi internet Anda."
+            };
+        }
+    }
+
+    /** Elapsed time counter for progress display */
+    let _elapsedTimer = null;
+    let _elapsedStart = 0;
+
+    function startElapsedTimer() {
+        _elapsedStart = Date.now();
+        _elapsedTimer = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - _elapsedStart) / 1000);
+            const statusEl = DOM.statusText;
+            const baseText = statusEl.textContent.replace(/\s*\(\d+s\)$/, "");
+            statusEl.textContent = `${baseText} (${elapsed}s)`;
+        }, 1000);
+    }
+
+    function stopElapsedTimer() {
+        if (_elapsedTimer) {
+            clearInterval(_elapsedTimer);
+            _elapsedTimer = null;
+        }
+    }
+
+    /** Progress bar: set percentage or indeterminate */
+    function setProgress(percent) {
+        if (percent === "indeterminate") {
+            DOM.progressFill.className = "progress-fill indeterminate";
+            DOM.progressFill.style.width = "";
+        } else if (percent === "hide") {
+            DOM.progressFill.className = "progress-fill";
+            DOM.progressFill.style.width = "0%";
+        } else {
+            DOM.progressFill.className = "progress-fill";
+            DOM.progressFill.style.width = Math.min(100, Math.max(0, percent)) + "%";
+        }
     }
 
     // ========== ExtendScript Bridge ==========
@@ -202,11 +292,14 @@
     async function runPipeline() {
         const settings = getSettings();
 
-        if (settings.engine === "groq" && !settings.groqKey) {
-            setStatus("❌ Masukkan Groq API Key terlebih dahulu.", "error"); return;
+        // ── Fase 5: API key format validation ──
+        if (settings.engine === "groq") {
+            const v = validateApiKey("groq", settings.groqKey);
+            if (!v.valid) { setStatus("❌ " + v.error, "error"); return; }
         }
-        if (settings.engine === "gemini" && !settings.geminiKey) {
-            setStatus("❌ Masukkan Gemini API Key terlebih dahulu.", "error"); return;
+        if (settings.engine === "gemini") {
+            const v = validateApiKey("gemini", settings.geminiKey);
+            if (!v.valid) { setStatus("❌ " + v.error, "error"); return; }
         }
 
         saveKeysToStorage();
@@ -215,8 +308,16 @@
         DOM.exportResultSection.classList.add("hidden");
 
         try {
+            // ── Fase 5: Network pre-check ──
+            setStatus("0/3 🌐 Mengecek koneksi…", "working");
+            setProgress(5);
+            const net = await checkNetwork(settings.engine);
+            if (!net.ok) throw new Error(net.error);
+
             // ── STEP 1: Export Audio ──
             setStatus("1/3 ⏳ Mengekspor audio…", "working");
+            setProgress(15);
+            startElapsedTimer();
             const useInOut = settings.exportScope === "inout" ? "true" : "false";
             const exportRaw = await evalScript(`exportSequenceAudio(${useInOut})`);
             const exportResult = JSON.parse(exportRaw);
@@ -227,14 +328,24 @@
             const fileSizeMB  = exportResult.fileSizeMB || 0;
 
             if (settings.engine === "groq" && fileSizeMB > 25) {
-                throw new Error(`Audio ${fileSizeMB} MB > 25 MB limit Groq. Gunakan In-to-Out.`);
+                throw new Error(
+                    `Audio ${fileSizeMB} MB > 25 MB limit Groq. ` +
+                    "Gunakan In-to-Out untuk membagi per bagian, " +
+                    "atau turunkan bitrate preset ke 32 kbps Mono."
+                );
             }
             if (settings.engine === "gemini" && fileSizeMB > 20) {
-                throw new Error(`Audio ${fileSizeMB} MB > 20 MB limit Gemini. Gunakan In-to-Out.`);
+                throw new Error(
+                    `Audio ${fileSizeMB} MB > 20 MB limit Gemini. ` +
+                    "Gunakan In-to-Out untuk membagi per bagian."
+                );
             }
 
             // ── STEP 2: Transkripsi ──
+            stopElapsedTimer();
             setStatus("2/3 🤖 Mentranskripsi…", "working");
+            setProgress("indeterminate");
+            startElapsedTimer();
             let wordTimestamps;
             if (settings.engine === "groq") {
                 wordTimestamps = await GroqService.transcribe(audioPath, settings.groqKey, settings.customPrompt);
@@ -242,11 +353,13 @@
                 wordTimestamps = await GeminiService.transcribe(audioPath, settings.geminiKey, settings.customPrompt);
             }
             if (!wordTimestamps || wordTimestamps.length === 0) {
-                throw new Error("Transkripsi menghasilkan 0 kata.");
+                throw new Error("Transkripsi menghasilkan 0 kata. Pastikan audio mengandung suara manusia.");
             }
 
             // ── STEP 3: Post-Processing ──
+            stopElapsedTimer();
             setStatus("3/3 ✍️ Memproses…", "working");
+            setProgress(85);
             const segments = IndoProcessor.process(wordTimestamps, {
                 maxWords: settings.maxWords, maxChars: settings.maxChars,
                 style: settings.style, removeFiller: settings.removeFiller,
@@ -264,12 +377,26 @@
             currentSegments.forEach(seg => { originalTexts[seg.index] = seg.text; });
 
             showPreview();
+            setProgress(100);
             setStatus(`✅ ${currentSegments.length} blok subtitle siap. Edit lalu Insert.`, "success");
 
         } catch (err) {
             console.error("[AutoCaptionID]", err);
-            setStatus("❌ " + err.message, "error");
+            // Fase 5: Friendly error messages for common failures
+            let msg = err.message || String(err);
+            if (msg.includes("401") || msg.includes("Unauthorized")) {
+                msg = "API Key salah atau kadaluarsa. Periksa kembali key Anda.";
+            } else if (msg.includes("429") || msg.includes("rate limit")) {
+                msg = "Rate limit tercapai. Tunggu beberapa menit lalu coba lagi.";
+            } else if (msg.includes("timeout") || msg.includes("Timeout")) {
+                msg = "Request timeout. Periksa koneksi internet Anda atau coba lagi.";
+            } else if (msg.includes("NetworkError") || msg.includes("Failed to fetch")) {
+                msg = "Koneksi gagal. Periksa koneksi internet Anda.";
+            }
+            setStatus("❌ " + msg, "error");
         } finally {
+            stopElapsedTimer();
+            setProgress("hide");
             lockUI(false);
         }
     }
@@ -732,9 +859,38 @@
     // ========== Init ==========
     loadKeysFromStorage();
 
+    // Fase 5: Premiere version compatibility check
     const hostEnv = csInterface.getHostEnvironment();
     console.log("[AutoCaptionID] Host:", hostEnv.appName, hostEnv.appVersion);
-    console.log("[AutoCaptionID] Panel loaded ✓ (Fase 4)");
+
+    (function checkCompatibility() {
+        try {
+            const appId = csInterface.hostEnvironment
+                ? csInterface.hostEnvironment.appId
+                : (hostEnv.appId || "");
+            const appVer = hostEnv.appVersion || "";
+            const majorVer = parseInt(appVer.split(".")[0], 10);
+
+            // Premiere Pro has appId "PPRO"
+            if (appId && appId !== "PPRO") {
+                setStatus("⚠️ Extension ini dibuat khusus untuk Premiere Pro.", "error");
+                return;
+            }
+
+            // Premiere Pro CC 2020 = v14, minimum supported
+            if (majorVer && majorVer < 14) {
+                setStatus(
+                    `⚠️ Premiere Pro versi ${appVer} mungkin tidak kompatibel. ` +
+                    "Disarankan v14+ (CC 2020 atau lebih baru).",
+                    "error"
+                );
+            }
+        } catch (_) {
+            // Non-fatal: skip check if hostEnv unavailable
+        }
+    })();
+
+    console.log("[AutoCaptionID] Panel loaded ✓ (Fase 5)");
 
     setTimeout(refreshSequenceInfo, 500);
 

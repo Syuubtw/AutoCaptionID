@@ -38,17 +38,29 @@ AutoCaptionID/
 │       └── srtBuilder.js       # SRT file generator
 ├── host/
 │   └── index.jsx               # ExtendScript (audio export & caption injection)
-└── presets/
-    └── audio_mono_16k.epr      # AME preset (MP3 64kbps / WAV 16kHz Mono)
+├── presets/
+│   └── audio_mono_16k.epr      # AME preset (MP3 64kbps / WAV 16kHz Mono)
+├── install.bat                 # Windows automated installer (Admin)
+└── uninstall.bat               # Windows uninstaller (Admin)
 ```
 
 ## 🚀 Installation
 
 ### Prerequisites
-- Adobe Premiere Pro CC 2020 or later (Windows)
+- Adobe Premiere Pro CC 2020 (v14+) or later (Windows)
 - A free API key from [Groq](https://console.groq.com/) and/or [Google AI Studio](https://aistudio.google.com/)
 
-### Steps
+### Quick Install (Recommended)
+
+1. Right-click `install.bat` → **Run as administrator**
+   (Automatically enables CEP debug mode for CSXS.11/CSXS.12 and copies files to `C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\AutoCaptionID`)
+2. **Restart Premiere Pro** and open from menu:
+   ```
+   Window → Extensions → Auto Caption ID
+   ```
+3. **Enter your API key** in the panel and start generating captions!
+
+### Manual Install
 
 1. **Enable CEP debug mode** (run once in Command Prompt as Admin):
    ```cmd
@@ -61,12 +73,9 @@ AutoCaptionID/
    C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\AutoCaptionID
    ```
 
-3. **Restart Premiere Pro** and open from menu:
-   ```
-   Window → Extensions → Auto Caption ID
-   ```
+3. **Restart Premiere Pro** and open `Window → Extensions → Auto Caption ID`.
 
-4. **Enter your API key** in the panel and start generating captions!
+To uninstall, right-click `uninstall.bat` → **Run as administrator**.
 
 ## 🔑 API Keys (BYOK — Bring Your Own Key)
 
@@ -84,9 +93,9 @@ Open `http://localhost:8088` in Chrome while the panel is open in Premiere to ac
 
 - [x] **Fase 1:** CEP environment setup & panel skeleton
 - [x] **Fase 2:** Audio export automation via ExtendScript
-- [ ] **Fase 3:** AI transcription integration & Indo processor
-- [ ] **Fase 4:** Caption track injection & preview UI
-- [ ] **Fase 5:** Edge cases, polish & ZXP packaging
+- [x] **Fase 3:** AI transcription integration & Indo processor
+- [x] **Fase 4:** Caption track injection & preview UI
+- [x] **Fase 5:** Edge cases, polish & Windows installer packaging (`v1.1.0`)
 
 ## 📄 License
 
