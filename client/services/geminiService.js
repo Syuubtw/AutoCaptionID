@@ -19,7 +19,7 @@ var GeminiService = (function () {
     "use strict";
 
     var BASE_URL    = "https://generativelanguage.googleapis.com/v1beta/models";
-    var MODEL       = "gemini-2.5-flash";
+    var MODEL       = "gemini-3.8-flash";
     var MAX_SIZE_MB = 20;
     var MAX_RETRIES = 2;
 
