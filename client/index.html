@@ -84,6 +84,19 @@
             </div>
         </div>
 
+        <!-- ===== Sequence Info ===== -->
+        <div class="section" id="seqInfoSection">
+            <div class="section-title">🎞️ Sequence Aktif</div>
+            <div id="seqInfoContent" class="seq-info">
+                <span class="text-muted" style="font-size:11px;">
+                    Klik "Refresh" atau buka sequence di timeline.
+                </span>
+            </div>
+            <button class="btn btn-secondary btn-sm mt-8" id="btnRefreshSeq">
+                🔄 Refresh Info Sequence
+            </button>
+        </div>
+
         <!-- ===== Export Scope ===== -->
         <div class="section">
             <div class="section-title">📐 Rentang Audio</div>
@@ -97,15 +110,26 @@
             </div>
         </div>
 
-        <!-- ===== Action Button ===== -->
-        <button class="btn" id="btnGenerate">
-            🚀 Generate Caption
-        </button>
+        <!-- ===== Action Buttons ===== -->
+        <div style="display:flex; gap:8px;">
+            <button class="btn" id="btnGenerate" style="flex:1;">
+                🚀 Generate Caption
+            </button>
+            <button class="btn btn-secondary" id="btnTestExport" style="flex-shrink:0; width:auto; padding:10px 14px;" title="Test export audio saja (tanpa transkripsi)">
+                🔧 Test Export
+            </button>
+        </div>
 
         <!-- ===== Status Bar ===== -->
         <div class="status-bar" id="statusBar">
             <div class="spinner"></div>
             <span id="statusText">Siap. Buka sequence lalu klik Generate.</span>
+        </div>
+
+        <!-- ===== Export Test Result ===== -->
+        <div class="section hidden" id="exportResultSection">
+            <div class="section-title">📊 Hasil Test Export</div>
+            <div id="exportResultContent"></div>
         </div>
 
         <!-- ===== Preview / Quick Edit ===== -->

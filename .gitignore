@@ -27,5 +27,6 @@ Desktop.ini
 # Adobe generated
 *.zxp
 
-# Preset binary (user-generated per machine)
+# Preset binary (keep audio_mono_16k.epr, ignore user-generated ones)
 presets/*.epr
+!presets/audio_mono_16k.epr
