@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AutoCaptionID — Adobe CEP Extension Manifest
+  Supports Premiere Pro CC 2020+ (CEP 11 / CEP 12)
+-->
+<ExtensionManifest xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   Version="1.0.0"
+                   ExtensionBundleId="com.niceandir.autocaptionid"
+                   ExtensionBundleVersion="1.0.0"
+                   ExtensionBundleName="AutoCaptionID">
+
+    <!-- ========== Extension List ========== -->
+    <ExtensionList>
+        <Extension Id="com.niceandir.autocaptionid.panel" Version="1.0.0" />
+    </ExtensionList>
+
+    <!-- ========== Execution Environment ========== -->
+    <ExecutionEnvironment>
+        <HostList>
+            <!-- Premiere Pro -->
+            <Host Name="PPRO" Version="[14.0,99.9]" />
+        </HostList>
+        <LocaleList>
+            <Locale Code="All" />
+        </LocaleList>
+        <RequiredRuntimeList>
+            <RequiredRuntime Name="CSXS" Version="11.0" />
+        </RequiredRuntimeList>
+    </ExecutionEnvironment>
+
+    <!-- ========== Dispatch Info ========== -->
+    <DispatchInfoList>
+        <Extension Id="com.niceandir.autocaptionid.panel">
+            <DispatchInfo>
+                <Resources>
+                    <MainPath>./client/index.html</MainPath>
+                    <ScriptPath>./host/index.jsx</ScriptPath>
+                    <CEFCommandLine>
+                        <!-- Aktifkan Node.js di dalam CEP panel -->
+                        <Parameter>--enable-nodejs</Parameter>
+                        <!-- Izinkan Node.js & browser DOM berjalan di konteks yang sama -->
+                        <Parameter>--mixed-context</Parameter>
+                        <!-- Izinkan akses file lokal (CORS) -->
+                        <Parameter>--allow-file-access-from-files</Parameter>
+                        <!-- Nonaktifkan cache agar development lebih mudah -->
+                        <Parameter>--disable-application-cache</Parameter>
+                    </CEFCommandLine>
+                </Resources>
+                <Lifecycle>
+                    <AutoVisible>true</AutoVisible>
+                </Lifecycle>
+                <UI>
+                    <Type>Panel</Type>
+                    <Menu>Auto Caption ID</Menu>
+                    <Geometry>
+                        <Size>
+                            <Height>600</Height>
+                            <Width>340</Width>
+                        </Size>
+                        <MinSize>
+                            <Height>400</Height>
+                            <Width>280</Width>
+                        </MinSize>
+                        <MaxSize>
+                            <Height>1200</Height>
+                            <Width>600</Width>
+                        </MaxSize>
+                    </Geometry>
+                    <Icons />
+                </UI>
+            </DispatchInfo>
+        </Extension>
+    </DispatchInfoList>
+
+</ExtensionManifest>

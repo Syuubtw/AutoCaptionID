@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AutoCaptionID — Chrome DevTools Debug Configuration
+  Buka http://localhost:8088 di browser untuk meng-inspect panel.
+-->
+<ExtensionList>
+    <Extension Id="com.niceandir.autocaptionid.panel">
+        <HostList>
+            <!-- Premiere Pro debug port -->
+            <Host Name="PPRO" Port="8088" />
+        </HostList>
+    </Extension>
+</ExtensionList>

@@ -1,0 +1,377 @@
+/* ============================================================
+   AutoCaptionID — Dark-Mode Panel Stylesheet
+   Menyatu dengan tema UI Premiere Pro (#232323)
+   ============================================================ */
+
+/* ---------- Reset & Base ---------- */
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --bg-primary:    #232323;
+    --bg-secondary:  #2d2d2d;
+    --bg-tertiary:   #383838;
+    --bg-hover:      #404040;
+    --text-primary:  #e0e0e0;
+    --text-secondary:#a0a0a0;
+    --text-muted:    #707070;
+    --accent:        #4a9eff;
+    --accent-hover:  #6ab4ff;
+    --accent-active: #3580d4;
+    --danger:        #ff5252;
+    --success:       #4caf50;
+    --warning:       #ffb74d;
+    --border:        #444444;
+    --radius:        6px;
+    --transition:    0.15s ease;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow-x: hidden;
+    font-family: "Segoe UI", "Adobe Clean", Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb {
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--bg-hover); }
+
+/* ---------- Layout ---------- */
+.panel-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 12px;
+    gap: 12px;
+}
+
+/* ---------- Header ---------- */
+.panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.panel-header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+}
+
+.version-badge {
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    padding: 2px 7px;
+    border-radius: 10px;
+}
+
+/* ---------- Sections ---------- */
+.section {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+}
+
+.section-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 8px;
+}
+
+/* ---------- Form Controls ---------- */
+label {
+    display: block;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+select,
+textarea {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 12px;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    outline: none;
+    transition: border-color var(--transition);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    border-color: var(--accent);
+}
+
+textarea {
+    resize: vertical;
+    min-height: 50px;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* ---------- Inline Row ---------- */
+.row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+}
+
+.row > .field { flex: 1; }
+
+.field { margin-bottom: 8px; }
+.field:last-child { margin-bottom: 0; }
+
+/* ---------- Checkbox / Toggle ---------- */
+.toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+}
+
+.toggle-row label {
+    margin-bottom: 0;
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-tertiary);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background var(--transition);
+}
+
+.slider::before {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 14px;
+    height: 14px;
+    background: var(--text-secondary);
+    border-radius: 50%;
+    transition: transform var(--transition), background var(--transition);
+}
+
+.switch input:checked + .slider {
+    background: var(--accent);
+}
+
+.switch input:checked + .slider::before {
+    transform: translateX(16px);
+    background: #fff;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background var(--transition), transform 0.1s ease;
+}
+
+.btn:hover {
+    background: var(--accent-hover);
+}
+
+.btn:active {
+    background: var(--accent-active);
+    transform: scale(0.98);
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.btn-secondary {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+}
+
+.btn-secondary:hover {
+    background: var(--bg-hover);
+}
+
+.btn-danger {
+    background: var(--danger);
+}
+
+.btn-success {
+    background: var(--success);
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 11px;
+}
+
+/* ---------- Status / Progress ---------- */
+.status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 11px;
+    color: var(--text-secondary);
+    min-height: 36px;
+}
+
+.status-bar.error {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.status-bar.success {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.status-bar.working {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.spinner {
+    display: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--bg-tertiary);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+.status-bar.working .spinner {
+    display: block;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- Preview / Quick Edit ---------- */
+.preview-container {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px 0;
+}
+
+.preview-container.visible {
+    display: flex;
+}
+
+.preview-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    font-size: 11px;
+    transition: background var(--transition);
+}
+
+.preview-item:hover {
+    background: var(--bg-hover);
+}
+
+.preview-time {
+    flex-shrink: 0;
+    color: var(--accent);
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 10px;
+    padding-top: 1px;
+    min-width: 90px;
+}
+
+.preview-text {
+    flex: 1;
+    color: var(--text-primary);
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
+    padding: 1px 4px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    outline: none;
+    transition: border-color var(--transition);
+}
+
+.preview-text:focus {
+    border-color: var(--accent);
+    background: var(--bg-secondary);
+}
+
+/* ---------- Utility ---------- */
+.hidden { display: none !important; }
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.text-center { text-align: center; }
+.text-muted { color: var(--text-muted); }
+.flex-grow { flex: 1; min-height: 0; }

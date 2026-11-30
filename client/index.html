@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Auto Caption ID</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div class="panel-container">
+
+        <!-- ===== Header ===== -->
+        <div class="panel-header">
+            <h1>🎬 Auto Caption ID</h1>
+            <span class="version-badge">v1.0.0</span>
+        </div>
+
+        <!-- ===== API Configuration ===== -->
+        <div class="section">
+            <div class="section-title">🔑 API Configuration</div>
+
+            <div class="field">
+                <label for="engineSelect">Transcription Engine</label>
+                <select id="engineSelect">
+                    <option value="groq" selected>Groq — Whisper Large v3 Turbo</option>
+                    <option value="gemini">Google Gemini 2.5 Flash</option>
+                </select>
+            </div>
+
+            <div class="field" id="groqKeyField">
+                <label for="groqApiKey">Groq API Key</label>
+                <input type="password" id="groqApiKey"
+                       placeholder="gsk_xxxxxxxxxxxxxxxx" />
+            </div>
+
+            <div class="field hidden" id="geminiKeyField">
+                <label for="geminiApiKey">Gemini API Key</label>
+                <input type="password" id="geminiApiKey"
+                       placeholder="AIzaSyxxxxxxxxxxxxxxxx" />
+            </div>
+
+            <div class="field">
+                <label for="customPrompt">Kata Khusus / Konteks (Opsional)</label>
+                <textarea id="customPrompt" rows="2"
+                          placeholder="Contoh: Mojokerto, nggak papa, santuy"></textarea>
+            </div>
+        </div>
+
+        <!-- ===== Caption Settings ===== -->
+        <div class="section">
+            <div class="section-title">⚙️ Pengaturan Caption</div>
+
+            <div class="row">
+                <div class="field">
+                    <label for="maxWords">Maks Kata/Baris</label>
+                    <select id="maxWords">
+                        <option value="3">3 (Reels/Shorts)</option>
+                        <option value="5">5 (Balanced)</option>
+                        <option value="7" selected>7 (YouTube)</option>
+                        <option value="10">10 (Podcast)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="maxChars">Maks Karakter</label>
+                    <input type="number" id="maxChars" value="42" min="10" max="80" />
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="stylePreset">Gaya Bahasa</label>
+                <select id="stylePreset">
+                    <option value="santai" selected>Santai / Sosmed</option>
+                    <option value="rapih">Rapih / Kapital</option>
+                    <option value="allcaps">ALL CAPS (Hook TikTok)</option>
+                </select>
+            </div>
+
+            <div class="toggle-row">
+                <label for="removeFiller">Hapus Filler Words (ee, hmm, anu…)</label>
+                <label class="switch">
+                    <input type="checkbox" id="removeFiller" checked />
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <!-- ===== Export Scope ===== -->
+        <div class="section">
+            <div class="section-title">📐 Rentang Audio</div>
+
+            <div class="field">
+                <label for="exportScope">Ekspor dari Sequence</label>
+                <select id="exportScope">
+                    <option value="full" selected>Seluruh Sequence</option>
+                    <option value="inout">In-Point → Out-Point saja</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- ===== Action Button ===== -->
+        <button class="btn" id="btnGenerate">
+            🚀 Generate Caption
+        </button>
+
+        <!-- ===== Status Bar ===== -->
+        <div class="status-bar" id="statusBar">
+            <div class="spinner"></div>
+            <span id="statusText">Siap. Buka sequence lalu klik Generate.</span>
+        </div>
+
+        <!-- ===== Preview / Quick Edit ===== -->
+        <div class="section flex-grow" id="previewSection" style="display:none;">
+            <div class="section-title">📝 Preview & Quick Edit</div>
+            <div class="preview-container visible" id="previewList">
+                <!-- Diisi dinamis oleh main.js -->
+            </div>
+            <div class="mt-8" style="display:flex; gap:8px;">
+                <button class="btn btn-success btn-sm" id="btnInsert" style="flex:1;">
+                    ✅ Insert ke Timeline
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btnDiscard" style="flex-shrink:0;">
+                    ✖ Buang
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ===== Scripts ===== -->
+    <script src="lib/CSInterface.js"></script>
+    <script src="services/groqService.js"></script>
+    <script src="services/geminiService.js"></script>
+    <script src="services/indoProcessor.js"></script>
+    <script src="services/srtBuilder.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
