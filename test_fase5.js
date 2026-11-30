@@ -336,15 +336,15 @@ test("ExtendScript has TICKS_PER_SECOND constant", () => {
     assertContains(jsxContent, "254016000000");
 });
 
-test("ExtendScript handles 3-level export fallback", () => {
+test("ExtendScript handles multi-level export fallback", () => {
     assertContains(jsxContent, "exportAsMediaDirect");
-    // Check it has at least 3 try blocks in export function
+    assertContains(jsxContent, "candidates");
     const exportSection = jsxContent.substring(
         jsxContent.indexOf("function exportSequenceAudio"),
         jsxContent.indexOf("function injectCaptionTrack")
     );
-    const tryCount = (exportSection.match(/try\s*\{/g) || []).length;
-    assert(tryCount >= 3, `Expected >=3 try blocks, found ${tryCount}`);
+    const labelCount = (exportSection.match(/label:/g) || []).length;
+    assert(labelCount >= 3, `Expected >=3 export candidates, found ${labelCount}`);
 });
 
 // ============================================================

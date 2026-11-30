@@ -217,75 +217,70 @@ function exportSequenceAudio(useInOut) {
             }
         }
 
-        // ── Cari preset file ──
-        var extensionPath = File($.fileName).parent.parent.fsName;
-        var presetPath    = extensionPath + "\\presets\\audio_mono_16k.epr";
-        var presetFile    = new File(presetPath);
-
         // ── WorkArea type ──
         // 0 = EntireSequence, 1 = InToOut
         var workAreaType = (useInOut === "true") ? 1 : 0;
 
+        // ── Cari preset file & siapkan fallback berurutan ──
+        var extensionPath = File($.fileName).parent.parent.fsName;
+        var appFolder     = Folder.appPackage.fsName;
+        var wavPath       = tempFolder + "\\" + TEMP_AUDIO_NAME + ".wav";
+        var mp3Path       = tempFolder + "\\" + TEMP_AUDIO_NAME + ".mp3";
+
+        var candidates = [
+            { out: wavPath, preset: extensionPath + "\\presets\\audio_mono_16k.epr", label: "Extension WAV 16kHz" },
+            { out: wavPath, preset: appFolder + "\\Settings\\EncoderPresets\\WAV_Mono_16bit_16kHz.epr", label: "Premiere WAV 16kHz" },
+            { out: mp3Path, preset: appFolder + "\\Settings\\EncoderPresets\\MP3_mono_96kbps_nometadata.epr", label: "Premiere MP3 96kbps" },
+            { out: wavPath, preset: "", label: "Default WAV" },
+            { out: mp3Path, preset: "", label: "Default MP3" }
+        ];
+
         // ── EXPORT ──
         var exportSuccess = false;
+        var attemptErrors = [];
 
-        if (presetFile.exists) {
-            // Metode 1: Gunakan custom preset
+        for (var ci = 0; ci < candidates.length; ci++) {
+            var cand = candidates[ci];
+            if (cand.preset !== "") {
+                var pFile = new File(cand.preset);
+                if (!pFile.exists) {
+                    attemptErrors.push(cand.label + ": preset tidak ditemukan");
+                    continue;
+                }
+            }
+
             try {
-                seq.exportAsMediaDirect(audioPath, presetPath, workAreaType);
-                exportSuccess = true;
-            } catch (e1) {
-                // Preset mungkin incompatible, coba fallback
-                $.writeln("[AutoCaptionID] Custom preset gagal: " + e1.toString());
+                var ok = seq.exportAsMediaDirect(cand.out, cand.preset, workAreaType);
+                // Verifikasi return value & keberadaan file
+                var testFile = new File(cand.out);
+                var wait = 0;
+                while (!testFile.exists && wait < 6) {
+                    $.sleep(250);
+                    wait++;
+                }
+
+                if (testFile.exists && testFile.length > 0) {
+                    audioPath = cand.out;
+                    exportSuccess = true;
+                    break;
+                } else {
+                    attemptErrors.push(cand.label + ": return=" + String(ok) + ", file tidak tercipta");
+                }
+            } catch (ex) {
+                attemptErrors.push(cand.label + ": " + ex.toString());
             }
         }
 
         if (!exportSuccess) {
-            // Metode 2: Fallback tanpa custom preset
-            // Premiere akan menggunakan default/last-used preset
-            try {
-                seq.exportAsMediaDirect(audioPath, "", workAreaType);
-                exportSuccess = true;
-            } catch (e2) {
-                $.writeln("[AutoCaptionID] Direct export gagal: " + e2.toString());
-            }
-        }
-
-        if (!exportSuccess) {
-            // Metode 3: Coba export sebagai .mp3 (beberapa Premiere versi lama lebih stabil)
-            audioPath = tempFolder + "\\" + TEMP_AUDIO_NAME + ".mp3";
-            try {
-                seq.exportAsMediaDirect(audioPath, "", workAreaType);
-                exportSuccess = true;
-            } catch (e3) {
-                return makeResult(false,
-                    "Semua metode export gagal. Error terakhir: " + e3.toString() +
-                    "\n\nSolusi: Coba export audio secara manual dari File > Export > Media, " +
-                    "simpan sebagai MP3/WAV ke " + tempFolder
-                );
-            }
-        }
-
-        // ── Verifikasi file tercipta ──
-        var outputFile = new File(audioPath);
-
-        // Tunggu sebentar jika file belum muncul (async write)
-        var waitAttempts = 0;
-        while (!outputFile.exists && waitAttempts < 10) {
-            $.sleep(500); // 500ms
-            waitAttempts++;
-        }
-
-        if (!outputFile.exists) {
             return makeResult(false,
-                "File audio tidak tercipta setelah export." +
-                "\n\nPath yang dicoba: " + audioPath +
-                "\n\nTips:" +
-                "\n• Pastikan folder TEMP dapat ditulis: " + tempFolder +
-                "\n• Coba restart Premiere Pro" +
-                "\n• Pastikan sequence mengandung audio track"
+                "Gagal mengekspor audio dari sequence.\n\nDetail percobaan:\n• " +
+                attemptErrors.join("\n• ") +
+                "\n\nTips:\n• Pastikan sequence mengandung klip audio yang tidak muted\n" +
+                "• Coba restart Premiere Pro"
             );
         }
+
+        var outputFile = new File(audioPath);
 
         // ── Hitung ukuran file ──
         var fileSizeMB = outputFile.length / (1024 * 1024);
