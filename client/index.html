@@ -13,9 +13,30 @@
         <div class="panel-header">
             <h1>🎬 Auto Caption ID</h1>
             <div class="header-actions">
+                <button type="button" class="toolbar-btn" id="btnOpenAI" title="Asisten Editor AI (Tutorial, Efek & Aset)">🤖 AI</button>
                 <button type="button" class="toolbar-btn" id="btnOpenBrowser" title="Buka / Tutup Mini Browser">🌐 Browser</button>
                 <span class="version-badge">v1.1.0</span>
             </div>
+        </div>
+
+        <!-- ===== In-Panel AI Editor Assistant (Hidden by default) ===== -->
+        <div class="ai-assistant hidden" id="aiTab">
+            <div class="ai-quick-prompts" id="aiQuickPrompts">
+                <button type="button" class="toolbar-btn" data-prompt="Cara bikin flash effect transition di Premiere Pro & pasangkan ke klip yang saya pilih">⚡ Flash Transition</button>
+                <button type="button" class="toolbar-btn" data-prompt="Tutorial color grading cinematic cepat di Lumetri Color">🎨 Color Grading</button>
+                <button type="button" class="toolbar-btn" data-prompt="Carikan SFX whoosh, camera flash, dan riser gratis untuk transisi">🔊 Cari SFX</button>
+                <button type="button" class="toolbar-btn" data-prompt="Rapikan semua file di panel Project ke dalam folder bin">📁 Rapikan Bin</button>
+            </div>
+            <div class="ai-chat-list" id="aiChatList">
+                <div class="ai-msg ai-msg-bot">
+                    Halo! Saya asisten editor Premiere Pro Anda (Gemini Flash). Tanyakan tutorial efek (misal <b>flash transition</b>), minta pasang efek ke klip terpilih, atau cari aset SFX/B-Roll!
+                </div>
+            </div>
+            <form class="ai-input-bar" id="aiForm">
+                <input type="text" id="aiPromptInput" class="ai-prompt-input"
+                       placeholder="Tanya tutorial, efek, atau cari aset…" />
+                <button type="submit" class="btn btn-sm ai-send-btn" id="btnAiSend">Kirim</button>
+            </form>
         </div>
 
         <!-- ===== In-Panel Mini Browser (Hidden by default) ===== -->
@@ -322,6 +343,7 @@
     <script src="lib/CSInterface.js"></script>
     <script src="services/groqService.js"></script>
     <script src="services/geminiService.js"></script>
+    <script src="services/assistantService.js"></script>
     <script src="services/indoProcessor.js"></script>
     <script src="services/srtBuilder.js"></script>
     <script src="main.js"></script>

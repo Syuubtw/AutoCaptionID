@@ -144,6 +144,7 @@ const requiredFiles = [
     "client/lib/CSInterface.js",
     "client/services/groqService.js",
     "client/services/geminiService.js",
+    "client/services/assistantService.js",
     "client/services/indoProcessor.js",
     "client/services/srtBuilder.js",
     "host/index.jsx",
@@ -330,6 +331,50 @@ test("ExtendScript has injectCaptionTrack", () => {
 
 test("ExtendScript has findOrCreateBin", () => {
     assertContains(jsxContent, "function findOrCreateBin");
+});
+
+test("ExtendScript has AI Assistant functions", () => {
+    assertContains(jsxContent, "function getProjectContext");
+    assertContains(jsxContent, "function applyTimelineAction");
+    assertContains(jsxContent, "flash_transition");
+    assertContains(jsxContent, "organize_bins");
+});
+
+// ============================================================
+//  9. AI Editor Assistant Validation
+// ============================================================
+
+console.log("\n── AI Editor Assistant Validation ──");
+
+const AssistantService = require(path.join(ROOT, "client/services/assistantService.js"));
+
+test("AssistantService exports ask and buildAssetUrl", () => {
+    assert(typeof AssistantService.ask === "function");
+    assert(typeof AssistantService.buildAssetUrl === "function");
+    assert(Array.isArray(AssistantService.SUPPORTED_ACTIONS));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("flash_transition"));
+});
+
+test("AssistantService.buildAssetUrl builds valid search URLs", () => {
+    assertContains(
+        AssistantService.buildAssetUrl({ source: "pixabay_sfx", query: "camera flash" }),
+        "pixabay.com/sound-effects/search/camera%20flash"
+    );
+    assertContains(
+        AssistantService.buildAssetUrl({ source: "mixkit", query: "whoosh" }),
+        "mixkit.co/free-stock-video/whoosh"
+    );
+    assertContains(
+        AssistantService.buildAssetUrl({ source: "dafont", query: "montserrat" }),
+        "dafont.com/search.php?q=montserrat"
+    );
+});
+
+test("HTML has AI Assistant tab and quick prompts", () => {
+    assertContains(htmlContent, "btnOpenAI");
+    assertContains(htmlContent, "aiTab");
+    assertContains(htmlContent, "aiChatList");
+    assertContains(htmlContent, "assistantService.js");
 });
 
 test("ExtendScript has TICKS_PER_SECOND constant", () => {

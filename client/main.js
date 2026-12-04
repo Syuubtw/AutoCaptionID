@@ -11,7 +11,7 @@
  *   - Keyboard shortcut: Ctrl+Enter to insert
  */
 
-/* global CSInterface, GroqService, GeminiService, IndoProcessor, SrtBuilder */
+/* global CSInterface, GroqService, GeminiService, AssistantService, IndoProcessor, SrtBuilder */
 
 (function () {
     "use strict";
@@ -834,14 +834,35 @@
     DOM.btnRefreshSeq.addEventListener("click", refreshSequenceInfo);
 
     const btnOpenBrowser = document.getElementById("btnOpenBrowser");
+    const btnOpenAI      = document.getElementById("btnOpenAI");
     const browserTab     = document.getElementById("browserTab");
+    const aiTab          = document.getElementById("aiTab");
     const captionTab     = document.getElementById("captionTab");
     const brFrame        = document.getElementById("brFrame");
     const brUrlInput     = document.getElementById("brUrlInput");
     const navForm        = document.getElementById("navForm");
     let brLoadedOnce     = false;
+    let activeTab        = "caption";
     const brHistory      = ["https://www.wikipedia.org"];
     let brHistIdx        = 0;
+
+    function switchTab(target) {
+        activeTab = (activeTab === target) ? "caption" : target;
+        captionTab.classList.toggle("hidden", activeTab !== "caption");
+        browserTab.classList.toggle("hidden", activeTab !== "browser");
+        if (aiTab) aiTab.classList.toggle("hidden", activeTab !== "ai");
+
+        if (btnOpenBrowser) {
+            btnOpenBrowser.textContent = activeTab === "browser" ? "🎬 Caption" : "🌐 Browser";
+        }
+        if (btnOpenAI) {
+            btnOpenAI.textContent = activeTab === "ai" ? "🎬 Caption" : "🤖 AI";
+        }
+        if (activeTab === "browser" && !brLoadedOnce) {
+            brLoadedOnce = true;
+            brFrame.src = brUrlInput.value;
+        }
+    }
 
     function normalizeBrowserUrl(raw) {
         const text = (raw || "").trim();
@@ -863,15 +884,121 @@
     }
 
     if (btnOpenBrowser && browserTab && captionTab) {
-        btnOpenBrowser.addEventListener("click", () => {
-            const opening = browserTab.classList.contains("hidden");
-            browserTab.classList.toggle("hidden", !opening);
-            captionTab.classList.toggle("hidden", opening);
-            btnOpenBrowser.textContent = opening ? "🎬 Caption" : "🌐 Browser";
-            if (opening && !brLoadedOnce) {
-                brLoadedOnce = true;
-                brFrame.src = brUrlInput.value;
-            }
+        btnOpenBrowser.addEventListener("click", () => switchTab("browser"));
+    }
+    if (btnOpenAI && aiTab && captionTab) {
+        btnOpenAI.addEventListener("click", () => switchTab("ai"));
+    }
+
+    // ========== AI Editor Assistant ==========
+    const aiForm        = document.getElementById("aiForm");
+    const aiPromptInput = document.getElementById("aiPromptInput");
+    const aiChatList    = document.getElementById("aiChatList");
+    const btnAiSend     = document.getElementById("btnAiSend");
+    const aiQuick       = document.getElementById("aiQuickPrompts");
+    const aiHistory     = [];
+
+    function appendAiMessage(role, text, actions, assets) {
+        if (!aiChatList) return null;
+        const msgEl = document.createElement("div");
+        msgEl.className = "ai-msg " + (role === "user" ? "ai-msg-user" : "ai-msg-bot");
+        msgEl.textContent = text;
+
+        if ((actions && actions.length) || (assets && assets.length)) {
+            const wrap = document.createElement("div");
+            wrap.className = "ai-msg-actions";
+
+            (actions || []).forEach(act => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "ai-action-btn";
+                btn.textContent = "⚡ " + act.label;
+                btn.addEventListener("click", async () => {
+                    btn.disabled = true;
+                    const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+                    try {
+                        const raw = await evalScript(
+                            `applyTimelineAction("${esc(act.type)}", "${esc(act.label)}", "${esc(act.note)}")`
+                        );
+                        const res = JSON.parse(raw);
+                        appendAiMessage("bot", res.success ? "✅ " + res.message : "⚠️ " + res.error);
+                    } catch (err) {
+                        appendAiMessage("bot", "❌ Gagal menjalankan aksi: " + err.message);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+                wrap.appendChild(btn);
+            });
+
+            (assets || []).forEach(asset => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "ai-asset-btn";
+                btn.textContent = "🔍 " + asset.label;
+                btn.addEventListener("click", () => {
+                    csInterface.openURLInDefaultBrowser(AssistantService.buildAssetUrl(asset));
+                });
+                wrap.appendChild(btn);
+            });
+
+            msgEl.appendChild(wrap);
+        }
+
+        aiChatList.appendChild(msgEl);
+        aiChatList.scrollTop = aiChatList.scrollHeight;
+        return msgEl;
+    }
+
+    async function sendAiPrompt(promptText) {
+        const text = (promptText || "").trim();
+        if (!text) return;
+
+        const apiKey = DOM.geminiApiKey.value.trim() ||
+                       (localStorage.getItem("autocaption_gemini_key") || "").trim();
+        const keyCheck = validateApiKey("gemini", apiKey);
+        if (!keyCheck.valid) {
+            appendAiMessage("bot", "⚠️ " + keyCheck.error + " (Isi di tab Caption → Gemini API Key)");
+            return;
+        }
+
+        appendAiMessage("user", text);
+        aiPromptInput.value = "";
+        btnAiSend.disabled = true;
+        const thinkingEl = appendAiMessage("bot", "⏳ Gemini sedang memproses…");
+
+        try {
+            let projectCtx = null;
+            try {
+                const rawCtx = await evalScript("getProjectContext()");
+                projectCtx = JSON.parse(rawCtx);
+            } catch (_) {}
+
+            const res = await AssistantService.ask(text, apiKey, projectCtx, aiHistory);
+            if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
+
+            aiHistory.push({ role: "user", text: text });
+            aiHistory.push({ role: "model", text: res.reply });
+            appendAiMessage("bot", res.reply, res.actions, res.assets);
+        } catch (err) {
+            if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
+            appendAiMessage("bot", "❌ " + err.message);
+        } finally {
+            btnAiSend.disabled = false;
+            aiPromptInput.focus();
+        }
+    }
+
+    if (aiForm) {
+        aiForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            sendAiPrompt(aiPromptInput.value);
+        });
+    }
+    if (aiQuick) {
+        aiQuick.addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-prompt]");
+            if (btn) sendAiPrompt(btn.dataset.prompt);
         });
     }
 

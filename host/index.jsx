@@ -479,3 +479,276 @@ function findOrCreateBin(parentItem, binName) {
 
     return null;
 }
+
+
+// ============================================================
+//  Fungsi 4: Get Project Context (untuk AI Assistant)
+// ============================================================
+
+function getProjectContext() {
+    try {
+        if (!app.project) {
+            return makeResult(false, "Tidak ada project yang terbuka.");
+        }
+
+        var seq = app.project.activeSequence;
+        var seqName = seq ? seq.name : "(belum ada sequence aktif)";
+        var seqDuration = seq ? ticksToSeconds(seq.end) : 0;
+        var selectedClips = [];
+
+        if (seq && seq.getSelection) {
+            var sel = seq.getSelection();
+            if (sel && sel.length > 0) {
+                for (var s = 0; s < sel.length && s < 10; s++) {
+                    selectedClips.push({
+                        name: sel[s].name || "Clip",
+                        mediaType: sel[s].mediaType || ""
+                    });
+                }
+            }
+        }
+
+        // Hitung ringkasan aset di root project
+        var counts = { video: 0, audio: 0, image: 0, sequence: 0, bin: 0 };
+        var root = app.project.rootItem;
+        if (root && root.children) {
+            for (var i = 0; i < root.children.numItems; i++) {
+                var item = root.children[i];
+                if (item.type === ProjectItemType.BIN) {
+                    counts.bin++;
+                } else if (item.isSequence && item.isSequence()) {
+                    counts.sequence++;
+                } else {
+                    var nm = (item.name || "").toLowerCase();
+                    if (/\.(mp3|wav|aac|m4a|flac|ogg)$/.test(nm)) counts.audio++;
+                    else if (/\.(png|jpg|jpeg|webp|psd|tif)$/.test(nm)) counts.image++;
+                    else counts.video++;
+                }
+            }
+        }
+
+        return makeResult(true, {
+            sequenceName: seqName,
+            durationSec: Math.round(seqDuration * 10) / 10,
+            selectedCount: selectedClips.length,
+            selectedClips: selectedClips,
+            projectAssets: counts
+        });
+    } catch (e) {
+        return makeResult(false, "getProjectContext error: " + e.toString());
+    }
+}
+
+
+// ============================================================
+//  Fungsi 5: Apply Timeline Action (dari AI Assistant)
+// ============================================================
+
+function _getFirstSelectedVideoClip(seq) {
+    if (!seq || !seq.getSelection) return null;
+    var sel = seq.getSelection();
+    if (!sel || sel.length === 0) return null;
+    for (var i = 0; i < sel.length; i++) {
+        if (sel[i].mediaType === "Video" || !sel[i].mediaType) {
+            return sel[i];
+        }
+    }
+    return sel[0];
+}
+
+function _findMatchingQEClip(qeSeq, targetClip) {
+    if (!qeSeq || !targetClip) return null;
+    var numTracks = qeSeq.numVideoTracks;
+    for (var t = 0; t < numTracks; t++) {
+        var tr = qeSeq.getVideoTrackAt(t);
+        if (!tr) continue;
+        for (var c = 0; c < tr.numItems; c++) {
+            var item = tr.getItemAt(c);
+            if (item && item.type !== "Empty" && item.name === targetClip.name) {
+                return item;
+            }
+        }
+    }
+    return null;
+}
+
+function _applyOpacityFade(clip, fadeIn) {
+    if (!clip || !clip.components) return false;
+    var opacityProp = null;
+    for (var i = 0; i < clip.components.numItems; i++) {
+        var comp = clip.components[i];
+        if (comp.displayName === "Opacity" || comp.matchName === "ADBE Opacity") {
+            for (var p = 0; p < comp.properties.numItems; p++) {
+                if (comp.properties[p].displayName === "Opacity") {
+                    opacityProp = comp.properties[p];
+                    break;
+                }
+            }
+        }
+    }
+    if (!opacityProp) return false;
+
+    var startSec = ticksToSeconds(clip.inPoint.ticks);
+    var endSec   = ticksToSeconds(clip.outPoint.ticks);
+    var dur      = endSec - startSec;
+    var fadeDur  = dur > 1.0 ? 0.45 : dur * 0.4;
+    if (fadeDur <= 0.05) return false;
+
+    opacityProp.setTimeVarying(true);
+    if (fadeIn) {
+        opacityProp.addKey(startSec);
+        opacityProp.setValueAtKey(startSec, 0, true);
+        opacityProp.addKey(startSec + fadeDur);
+        opacityProp.setValueAtKey(startSec + fadeDur, 100, true);
+    } else {
+        opacityProp.addKey(endSec - fadeDur);
+        opacityProp.setValueAtKey(endSec - fadeDur, 100, true);
+        opacityProp.addKey(endSec);
+        opacityProp.setValueAtKey(endSec, 0, true);
+    }
+    return true;
+}
+
+function _applyZoomIn(clip) {
+    if (!clip || !clip.components) return false;
+    var scaleProp = null;
+    for (var i = 0; i < clip.components.numItems; i++) {
+        var comp = clip.components[i];
+        if (comp.displayName === "Motion" || comp.matchName === "ADBE Motion") {
+            for (var p = 0; p < comp.properties.numItems; p++) {
+                if (comp.properties[p].displayName === "Scale") {
+                    scaleProp = comp.properties[p];
+                    break;
+                }
+            }
+        }
+    }
+    if (!scaleProp) return false;
+
+    var startSec = ticksToSeconds(clip.inPoint.ticks);
+    var endSec   = ticksToSeconds(clip.outPoint.ticks);
+    if (endSec <= startSec) return false;
+
+    var baseScale = scaleProp.getValue();
+    if (!baseScale || isNaN(baseScale)) baseScale = 100;
+
+    scaleProp.setTimeVarying(true);
+    scaleProp.addKey(startSec);
+    scaleProp.setValueAtKey(startSec, baseScale, true);
+    scaleProp.addKey(endSec);
+    scaleProp.setValueAtKey(endSec, baseScale * 1.15, true);
+    return true;
+}
+
+function applyTimelineAction(actionType, label, note) {
+    try {
+        if (!app.project) return makeResult(false, "Tidak ada project yang terbuka.");
+        var seq = app.project.activeSequence;
+        if (!seq && actionType !== "organize_bins") {
+            return makeResult(false, "Tidak ada sequence aktif.");
+        }
+
+        if (actionType === "add_marker") {
+            var pos = seq.getPlayerPosition();
+            var marker = seq.markers.createMarker(ticksToSeconds(pos.ticks));
+            marker.name = label || "AI Marker";
+            if (note) marker.comments = note;
+            return makeResult(true, { message: "Marker \"" + marker.name + "\" ditambahkan di posisi playhead." });
+        }
+
+        if (actionType === "organize_bins") {
+            var root = app.project.rootItem;
+            var binVid = findOrCreateBin(root, "01_Video");
+            var binAud = findOrCreateBin(root, "02_Audio");
+            var binImg = findOrCreateBin(root, "03_Images");
+            var binSeq = findOrCreateBin(root, "04_Sequences");
+            var moved = 0;
+            var items = [];
+            for (var i = 0; i < root.children.numItems; i++) {
+                items.push(root.children[i]);
+            }
+            for (var k = 0; k < items.length; k++) {
+                var it = items[k];
+                if (it.type === ProjectItemType.BIN) continue;
+                try {
+                    if (it.isSequence && it.isSequence()) {
+                        it.moveBin(binSeq); moved++;
+                    } else {
+                        var nm = (it.name || "").toLowerCase();
+                        if (/\.(mp3|wav|aac|m4a|flac|ogg)$/.test(nm)) { it.moveBin(binAud); moved++; }
+                        else if (/\.(png|jpg|jpeg|webp|psd|tif)$/.test(nm)) { it.moveBin(binImg); moved++; }
+                        else { it.moveBin(binVid); moved++; }
+                    }
+                } catch (_) {}
+            }
+            return makeResult(true, { message: moved + " item dirapikan ke folder bin." });
+        }
+
+        // Aksi berbasis klip terpilih
+        var clip = _getFirstSelectedVideoClip(seq);
+        if (!clip) {
+            return makeResult(false, "Pilih minimal 1 klip di timeline terlebih dahulu, lalu coba lagi.");
+        }
+
+        if (actionType === "fade_in") {
+            if (_applyOpacityFade(clip, true)) {
+                return makeResult(true, { message: "Fade In diterapkan ke klip \"" + clip.name + "\"." });
+            }
+            return makeResult(false, "Gagal menerapkan Fade In pada klip tersebut.");
+        }
+
+        if (actionType === "fade_out") {
+            if (_applyOpacityFade(clip, false)) {
+                return makeResult(true, { message: "Fade Out diterapkan ke klip \"" + clip.name + "\"." });
+            }
+            return makeResult(false, "Gagal menerapkan Fade Out pada klip tersebut.");
+        }
+
+        if (actionType === "zoom_in") {
+            if (_applyZoomIn(clip)) {
+                return makeResult(true, { message: "Animasi Zoom In (+15%) diterapkan ke \"" + clip.name + "\"." });
+            }
+            return makeResult(false, "Gagal menerapkan Zoom In pada klip tersebut.");
+        }
+
+        // Efek / Transisi via QE DOM
+        app.enableQE();
+        var qeSeq = qe.project.getActiveSequence();
+        var qeClip = _findMatchingQEClip(qeSeq, clip);
+        if (!qeClip) {
+            return makeResult(false, "Klip terpilih tidak ditemukan di QE track. Pastikan klip berada di Video Track.");
+        }
+
+        if (actionType === "flash_transition") {
+            var trans = qe.project.getVideoTransitionByName("Dip to White");
+            if (!trans) return makeResult(false, "Transisi 'Dip to White' tidak ditemukan.");
+            qeClip.addTransition(trans, true, "00;00;00;10");
+            return makeResult(true, { message: "Flash Transition (Dip to White) dipasang di awal klip \"" + clip.name + "\"." });
+        }
+
+        if (actionType === "cross_dissolve") {
+            var cd = qe.project.getVideoTransitionByName("Cross Dissolve");
+            if (!cd) return makeResult(false, "Transisi 'Cross Dissolve' tidak ditemukan.");
+            qeClip.addTransition(cd, true, "00;00;00;15");
+            return makeResult(true, { message: "Cross Dissolve dipasang di awal klip \"" + clip.name + "\"." });
+        }
+
+        if (actionType === "gaussian_blur") {
+            var blur = qe.project.getVideoEffectByName("Gaussian Blur");
+            if (!blur) return makeResult(false, "Efek 'Gaussian Blur' tidak ditemukan.");
+            qeClip.addVideoEffect(blur);
+            return makeResult(true, { message: "Efek Gaussian Blur ditambahkan ke \"" + clip.name + "\". Atur Blurriness di Effect Controls." });
+        }
+
+        if (actionType === "black_and_white") {
+            var bw = qe.project.getVideoEffectByName("Black & White");
+            if (!bw) return makeResult(false, "Efek 'Black & White' tidak ditemukan.");
+            qeClip.addVideoEffect(bw);
+            return makeResult(true, { message: "Efek Black & White diterapkan ke \"" + clip.name + "\"." });
+        }
+
+        return makeResult(false, "Tipe aksi tidak dikenal: " + actionType);
+    } catch (e) {
+        return makeResult(false, "applyTimelineAction error: " + e.toString());
+    }
+}
