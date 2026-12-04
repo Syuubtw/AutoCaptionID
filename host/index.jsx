@@ -871,7 +871,7 @@ function getAvailableEffects() {
         try {
             var rawVE = qe.project.getVideoEffectList();
             if (rawVE && rawVE.length) {
-                for (var i = 0; i < rawVE.length && i < 180; i++) vEffects.push(rawVE[i]);
+                for (var i = 0; i < rawVE.length && i < 400; i++) vEffects.push(rawVE[i]);
             }
         } catch (_) {}
 

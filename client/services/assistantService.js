@@ -52,9 +52,9 @@ var AssistantService = (function () {
 
         const cleanMsg = (userMessage || "").trim() || "Analisis gambar referensi ini dan jelaskan cara membuat efek/tampilannya di Premiere Pro.";
 
-        // ── Tahap 1: Search internet hanya jika butuh riset/aset/gambar referensi ──
-        const needsWebSearch = hasImage ||
-            /\b(cari|search|tren|terbaru|viral|referensi|aset|asset|sfx|b-roll|musik|font)\b/i.test(cleanMsg);
+        // ── Tahap 1: Search internet terlebih dahulu untuk memahami efek/teknik yang diminta ──
+        const isGreetingOnly = /^(halo|hai|hi|oke|ok|siap|makasih|terima kasih|thanks)[\s!.]*$/i.test(cleanMsg);
+        const needsWebSearch = !isGreetingOnly;
 
         let searchRes = { summary: "", sources: [] };
         if (needsWebSearch) {
@@ -81,9 +81,9 @@ var AssistantService = (function () {
         if (availableEffects && availableEffects.success) {
             effectsText =
                 "\nDAFTAR EFEK & TRANSISI YANG TERPASANG DI PREMIERE PRO USER:\n" +
-                `- Video Effects: ${(availableEffects.videoEffects || []).slice(0, 120).join(", ")}\n` +
-                `- Video Transitions: ${(availableEffects.videoTransitions || []).slice(0, 60).join(", ")}\n` +
-                `- Audio Effects: ${(availableEffects.audioEffects || []).slice(0, 60).join(", ")}\n`;
+                `- Video Effects: ${(availableEffects.videoEffects || []).join(", ")}\n` +
+                `- Video Transitions: ${(availableEffects.videoTransitions || []).join(", ")}\n` +
+                `- Audio Effects: ${(availableEffects.audioEffects || []).join(", ")}\n`;
         }
 
         const researchBlock = searchRes.summary
@@ -114,10 +114,12 @@ var AssistantService = (function () {
             "- organize_bins          : Rapikan aset ke folder bin\n\n" +
             "SUMBER ASET (`source` di `assets`):\n" +
             "pixabay_sfx | mixkit | pexels | freesound | dafont | google_fonts\n\n" +
-            "ATURAN OUTPUT:\n" +
+            "ATURAN PENTING:\n" +
             "- Output HANYA JSON valid sesuai skema.\n" +
-            "- Field `reply`: tulis penjelasan ringkas, terstruktur (pakai poin/angka), bahasa santai profesional.\n" +
-            "- Untuk `apply_video_effect` / `apply_video_transition` / `apply_audio_effect`, pastikan `note` PERSIS sama dengan nama efek yang ada di daftar Premiere user.\n\n" +
+            "- Selalu jelaskan terlebih dahulu apa efek yang diminta user (dari HASIL PENCARIAN INTERNET TERBARU).\n" +
+            "- JIKA efek yang diminta TIDAK ADA nama persisnya di DAFTAR EFEK PREMIERE USER (contoh: 'Radial Blur' tidak ada di Premiere bawaan), KATAKAN JUJUR bahwa efek itu tidak ada bawaan, JANGAN asal mengganti dengan efek yang jauh berbeda (seperti Gaussian Blur untuk Radial Blur).\n" +
+            "- Sebaliknya, BERIKAN 2–4 PILIHAN alternatif terdekat yang ada di daftar Premiere user (misal untuk Radial/Zoom Blur: `Transform` dengan Shutter Angle, `Directional Blur`, `Camera Blur`, atau `Lens Distortion`) sebagai beberapa tombol di `actions` agar user bisa memilih sendiri!\n" +
+            "- Untuk `apply_video_effect` / `apply_video_transition` / `apply_audio_effect`, `note` HARUS memakai NAMA PERSIS yang ada di daftar Premiere user.\n\n" +
             contextText + effectsText + researchBlock;
 
         const contents = [];
