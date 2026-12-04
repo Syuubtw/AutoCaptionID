@@ -32,9 +32,16 @@
                     Halo! Saya asisten editor Premiere Pro Anda (Gemini Flash). Tanyakan tutorial efek (misal <b>flash transition</b>), minta pasang efek ke klip terpilih, atau cari aset SFX/B-Roll!
                 </div>
             </div>
+            <div class="ai-image-preview hidden" id="aiImagePreview">
+                <img id="aiImageThumb" alt="Preview referensi" />
+                <span class="ai-image-label">Gambar referensi siap dikirim</span>
+                <button type="button" class="preview-delete-btn" id="btnRemoveAiImage" style="opacity:1;" title="Hapus gambar">✕</button>
+            </div>
             <form class="ai-input-bar" id="aiForm">
+                <input type="file" id="aiImageInput" accept="image/*" class="hidden" />
+                <button type="button" class="toolbar-btn" id="btnAiImage" title="Pilih gambar atau Paste screenshot (Ctrl+V)">🖼️</button>
                 <input type="text" id="aiPromptInput" class="ai-prompt-input"
-                       placeholder="Tanya tutorial, efek, atau cari aset…" />
+                       placeholder="Tanya tutorial, efek, atau Paste foto (Ctrl+V)…" />
                 <button type="submit" class="btn btn-sm ai-send-btn" id="btnAiSend">Kirim</button>
             </form>
         </div>

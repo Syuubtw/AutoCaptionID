@@ -891,19 +891,62 @@
     }
 
     // ========== AI Editor Assistant ==========
-    const aiForm        = document.getElementById("aiForm");
-    const aiPromptInput = document.getElementById("aiPromptInput");
-    const aiChatList    = document.getElementById("aiChatList");
-    const btnAiSend     = document.getElementById("btnAiSend");
-    const aiQuick       = document.getElementById("aiQuickPrompts");
-    const aiHistory     = [];
-    let cachedEffects   = null;
+    const aiForm         = document.getElementById("aiForm");
+    const aiPromptInput  = document.getElementById("aiPromptInput");
+    const aiChatList     = document.getElementById("aiChatList");
+    const btnAiSend      = document.getElementById("btnAiSend");
+    const aiQuick        = document.getElementById("aiQuickPrompts");
+    const btnAiImage     = document.getElementById("btnAiImage");
+    const aiImageInput   = document.getElementById("aiImageInput");
+    const aiImagePreview = document.getElementById("aiImagePreview");
+    const aiImageThumb   = document.getElementById("aiImageThumb");
+    const btnRemoveAiImg = document.getElementById("btnRemoveAiImage");
+    const aiHistory      = [];
+    let cachedEffects    = null;
+    let pendingAiImage   = null; // { mimeType, base64, dataUrl }
 
-    function appendAiMessage(role, text, actions, assets, sources) {
+    function setPendingAiImage(file) {
+        if (!file || !file.type.startsWith("image/")) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            const dataUrl = reader.result || "";
+            const commaIdx = dataUrl.indexOf(",");
+            if (commaIdx === -1) return;
+            pendingAiImage = {
+                mimeType: file.type || "image/png",
+                base64:   dataUrl.slice(commaIdx + 1),
+                dataUrl:  dataUrl,
+            };
+            if (aiImageThumb) aiImageThumb.src = dataUrl;
+            if (aiImagePreview) aiImagePreview.classList.remove("hidden");
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function clearPendingAiImage() {
+        pendingAiImage = null;
+        if (aiImageThumb) aiImageThumb.src = "";
+        if (aiImagePreview) aiImagePreview.classList.add("hidden");
+        if (aiImageInput) aiImageInput.value = "";
+    }
+
+    function appendAiMessage(role, text, actions, assets, sources, imageUrl) {
         if (!aiChatList) return null;
         const msgEl = document.createElement("div");
         msgEl.className = "ai-msg " + (role === "user" ? "ai-msg-user" : "ai-msg-bot");
-        msgEl.textContent = text;
+
+        if (imageUrl) {
+            const img = document.createElement("img");
+            img.className = "ai-msg-img";
+            img.src = imageUrl;
+            msgEl.appendChild(img);
+        }
+
+        if (text) {
+            const span = document.createElement("span");
+            span.textContent = text;
+            msgEl.appendChild(span);
+        }
 
         const runOneAction = async (act) => {
             const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -991,7 +1034,8 @@
 
     async function sendAiPrompt(promptText) {
         const text = (promptText || "").trim();
-        if (!text) return;
+        const imgAttachment = pendingAiImage ? { ...pendingAiImage } : null;
+        if (!text && !imgAttachment) return;
 
         const apiKey = DOM.geminiApiKey.value.trim() ||
                        (localStorage.getItem("autocaption_gemini_key") || "").trim();
@@ -1001,8 +1045,10 @@
             return;
         }
 
-        appendAiMessage("user", text);
+        const displayText = text || "(Analisis gambar referensi)";
+        appendAiMessage("user", displayText, null, null, null, imgAttachment ? imgAttachment.dataUrl : null);
         aiPromptInput.value = "";
+        clearPendingAiImage();
         btnAiSend.disabled = true;
         const thinkingEl = appendAiMessage("bot", "🌐 Mencari cara di internet…");
 
@@ -1022,7 +1068,7 @@
             }
 
             const res = await AssistantService.ask(
-                text,
+                displayText,
                 apiKey,
                 projectCtx,
                 aiHistory,
@@ -1030,12 +1076,13 @@
                 (phase) => {
                     if (!thinkingEl) return;
                     if (phase === "search") thinkingEl.textContent = "🌐 Mencari referensi efek di internet…";
-                    else if (phase === "plan") thinkingEl.textContent = "🤖 Memahami hasil & menyusun aksi Premiere…";
-                }
+                    else if (phase === "plan") thinkingEl.textContent = "🤖 Memahami gambar & menyusun aksi Premiere…";
+                },
+                imgAttachment
             );
             if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
 
-            aiHistory.push({ role: "user", text: text });
+            aiHistory.push({ role: "user", text: displayText });
             aiHistory.push({ role: "model", text: res.reply });
             appendAiMessage("bot", res.reply, res.actions, res.assets, res.sources);
         } catch (err) {
@@ -1045,6 +1092,34 @@
             btnAiSend.disabled = false;
             aiPromptInput.focus();
         }
+    }
+
+    if (btnAiImage && aiImageInput) {
+        btnAiImage.addEventListener("click", () => aiImageInput.click());
+        aiImageInput.addEventListener("change", (e) => {
+            if (e.target.files && e.target.files[0]) {
+                setPendingAiImage(e.target.files[0]);
+            }
+        });
+    }
+    if (btnRemoveAiImg) {
+        btnRemoveAiImg.addEventListener("click", clearPendingAiImage);
+    }
+    if (aiTab) {
+        aiTab.addEventListener("paste", (e) => {
+            const items = e.clipboardData && e.clipboardData.items;
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf("image/") === 0) {
+                    const file = items[i].getAsFile();
+                    if (file) {
+                        e.preventDefault();
+                        setPendingAiImage(file);
+                        break;
+                    }
+                }
+            }
+        });
     }
 
     if (aiForm) {

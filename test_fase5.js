@@ -379,6 +379,9 @@ test("HTML has AI Assistant tab and quick prompts", () => {
     assertContains(htmlContent, "btnOpenAI");
     assertContains(htmlContent, "aiTab");
     assertContains(htmlContent, "aiChatList");
+    assertContains(htmlContent, "btnAiImage");
+    assertContains(htmlContent, "aiImageInput");
+    assertContains(htmlContent, "aiImagePreview");
     assertContains(htmlContent, "assistantService.js");
 });
 

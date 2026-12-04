@@ -41,16 +41,20 @@ var AssistantService = (function () {
      * @param {Array<{role:string, text:string}>} [history]
      * @param {object} [availableEffects] - Output dari getAvailableEffects()
      * @param {function} [onPhase] - Callback status fase ("search" | "plan")
+     * @param {{mimeType:string, base64:string}} [imageAttachment] - Gambar referensi opsional
      * @returns {Promise<{reply:string, actions:Array, assets:Array, sources:Array}>}
      */
-    async function ask(userMessage, apiKey, projectContext, history, availableEffects, onPhase) {
-        if (!userMessage || !userMessage.trim()) {
-            throw new Error("Pesan tidak boleh kosong.");
+    async function ask(userMessage, apiKey, projectContext, history, availableEffects, onPhase, imageAttachment) {
+        const hasImage = !!(imageAttachment && imageAttachment.base64);
+        if ((!userMessage || !userMessage.trim()) && !hasImage) {
+            throw new Error("Pesan atau gambar tidak boleh kosong.");
         }
+
+        const cleanMsg = (userMessage || "").trim() || "Analisis gambar referensi ini dan jelaskan cara membuat efek/tampilannya di Premiere Pro.";
 
         // ── Tahap 1: Search internet terlebih dahulu ──
         if (typeof onPhase === "function") onPhase("search");
-        const searchRes = await _searchWebWithGemini(userMessage.trim(), apiKey);
+        const searchRes = await _searchWebWithGemini(cleanMsg, apiKey, imageAttachment);
 
         // ── Tahap 2: Rancang jawaban & eksekusi berdasarkan hasil search + efek Premiere ──
         if (typeof onPhase === "function") onPhase("plan");
@@ -116,9 +120,20 @@ var AssistantService = (function () {
                 });
             });
         }
+        const userParts = [];
+        if (hasImage) {
+            userParts.push({
+                inline_data: {
+                    mime_type: imageAttachment.mimeType || "image/png",
+                    data: imageAttachment.base64,
+                },
+            });
+        }
+        userParts.push({ text: cleanMsg });
+
         contents.push({
             role: "user",
-            parts: [{ text: userMessage.trim() }],
+            parts: userParts,
         });
 
         const requestBody = {
@@ -171,15 +186,26 @@ var AssistantService = (function () {
      * Tahap 1: Cari cara/referensi di internet menggunakan Google Search Grounding Gemini.
      * Jika tidak didukung / gagal, mengembalikan summary kosong agar Tahap 2 tetap jalan.
      */
-    async function _searchWebWithGemini(query, apiKey) {
+    async function _searchWebWithGemini(query, apiKey, imageAttachment) {
         try {
+            const parts = [];
+            if (imageAttachment && imageAttachment.base64) {
+                parts.push({
+                    inline_data: {
+                        mime_type: imageAttachment.mimeType || "image/png",
+                        data: imageAttachment.base64,
+                    },
+                });
+            }
+            parts.push({
+                text: "Cari di internet cara membuat atau menerapkan teknik editing Adobe Premiere Pro berikut, " +
+                      "beserta nama efek/transisi bawaan Premiere dan angka setting yang umum dipakai editor:\n" + query
+            });
+
             const searchBody = {
                 contents: [{
                     role: "user",
-                    parts: [{
-                        text: "Cari di internet cara membuat atau menerapkan teknik editing Adobe Premiere Pro berikut, " +
-                              "beserta nama efek/transisi bawaan Premiere dan angka setting yang umum dipakai editor:\n" + query
-                    }]
+                    parts: parts
                 }],
                 tools: [{ google_search: {} }],
                 generationConfig: { temperature: 0.2 }
