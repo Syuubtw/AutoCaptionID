@@ -1050,7 +1050,7 @@
         aiPromptInput.value = "";
         clearPendingAiImage();
         btnAiSend.disabled = true;
-        const thinkingEl = appendAiMessage("bot", "🌐 Mencari cara di internet…");
+        const thinkingEl = appendAiMessage("bot", imgAttachment ? "🌐 Mencari referensi gambar…" : "🤖 Memproses perintah…");
 
         try {
             let projectCtx = null;
@@ -1075,8 +1075,10 @@
                 cachedEffects,
                 (phase) => {
                     if (!thinkingEl) return;
-                    if (phase === "search") thinkingEl.textContent = "🌐 Mencari referensi efek di internet…";
-                    else if (phase === "plan") thinkingEl.textContent = "🤖 Memahami gambar & menyusun aksi Premiere…";
+                    if (phase === "search") thinkingEl.textContent = "🌐 Mencari referensi di internet…";
+                    else if (phase === "plan") thinkingEl.textContent = imgAttachment
+                        ? "🤖 Memahami gambar & menyusun aksi Premiere…"
+                        : "🤖 Memahami & menyusun aksi Premiere…";
                 },
                 imgAttachment
             );

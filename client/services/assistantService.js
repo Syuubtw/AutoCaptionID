@@ -12,8 +12,8 @@ var AssistantService = (function () {
     "use strict";
 
     var BASE_URL    = "https://generativelanguage.googleapis.com/v1beta/models";
-    var MODEL       = "gemini-3.8-flash";
-    var MAX_RETRIES = 2;
+    var MODEL       = "gemini-3.5-flash-lite";
+    var TIMEOUT_MS  = 20000; // 20 detik batas tunggu per request
 
     var SUPPORTED_ACTIONS = [
         "flash_transition",
@@ -52,9 +52,15 @@ var AssistantService = (function () {
 
         const cleanMsg = (userMessage || "").trim() || "Analisis gambar referensi ini dan jelaskan cara membuat efek/tampilannya di Premiere Pro.";
 
-        // ── Tahap 1: Search internet terlebih dahulu ──
-        if (typeof onPhase === "function") onPhase("search");
-        const searchRes = await _searchWebWithGemini(cleanMsg, apiKey, imageAttachment);
+        // ── Tahap 1: Search internet hanya jika butuh riset/aset/gambar referensi ──
+        const needsWebSearch = hasImage ||
+            /\b(cari|search|tren|terbaru|viral|referensi|aset|asset|sfx|b-roll|musik|font)\b/i.test(cleanMsg);
+
+        let searchRes = { summary: "", sources: [] };
+        if (needsWebSearch) {
+            if (typeof onPhase === "function") onPhase("search");
+            searchRes = await _searchWebWithGemini(cleanMsg, apiKey, imageAttachment);
+        }
 
         // ── Tahap 2: Rancang jawaban & eksekusi berdasarkan hasil search + efek Premiere ──
         if (typeof onPhase === "function") onPhase("plan");
@@ -276,41 +282,42 @@ var AssistantService = (function () {
 
     async function _requestModel(modelName, apiKey, requestBody) {
         const endpoint = `${BASE_URL}/${modelName}:generateContent?key=${apiKey}`;
-        let lastError;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
-        for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            try {
-                const response = await fetch(endpoint, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(requestBody),
-                });
+        try {
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(requestBody),
+                signal: controller.signal,
+            });
+            clearTimeout(timer);
 
-                if ((response.status === 429 || response.status >= 500) && attempt < MAX_RETRIES) {
-                    await new Promise(r => setTimeout(r, 2500 * attempt));
-                    continue;
-                }
-
-                if (!response.ok) {
-                    const errText = await response.text();
-                    let msg = `Gemini API error (${response.status})`;
-                    try {
-                        const parsed = JSON.parse(errText);
-                        if (parsed.error && parsed.error.message) msg = `Gemini API error (${response.status}): ${parsed.error.message}`;
-                    } catch (_) {}
-                    const err = new Error(msg);
-                    err.statusCode = response.status;
-                    throw err;
-                }
-
-                return await response.json();
-            } catch (err) {
-                lastError = err;
-                if (err.statusCode && err.statusCode < 500 && err.statusCode !== 429) throw err;
-                if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, 2500 * attempt));
+            if (!response.ok) {
+                const errText = await response.text();
+                let msg = `Gemini API error (${response.status})`;
+                try {
+                    const parsed = JSON.parse(errText);
+                    if (parsed.error && parsed.error.message) {
+                        msg = `Gemini API error (${response.status}): ${parsed.error.message}`;
+                    }
+                } catch (_) {}
+                const err = new Error(msg);
+                err.statusCode = response.status;
+                throw err;
             }
+
+            return await response.json();
+        } catch (err) {
+            clearTimeout(timer);
+            if (err.name === "AbortError") {
+                const tErr = new Error(`Timeout (>20s) pada ${modelName}.`);
+                tErr.statusCode = 504;
+                throw tErr;
+            }
+            throw err;
         }
-        throw lastError || new Error("AssistantService gagal menghubungi Gemini.");
     }
 
     async function _listFallbackModels(apiKey, excludeModel) {
@@ -334,13 +341,13 @@ var AssistantService = (function () {
             const score = (name) => {
                 let s = 0;
                 if (name.includes("flash")) s += 10;
+                if (name.includes("lite")) s += 5;
                 if (/gemini-3/.test(name)) s += 20;
-                if (name.includes("3.5-flash-lite")) s += 5;
                 if (/gemini-2\.0|gemini-2\.5/.test(name)) s -= 10;
                 return s;
             };
             models.sort((a, b) => score(b) - score(a));
-            return models.slice(0, 10);
+            return models.slice(0, 3);
         } catch (_) {
             return [];
         }
