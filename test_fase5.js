@@ -337,11 +337,14 @@ test("ExtendScript has AI Assistant functions", () => {
     assertContains(jsxContent, "function getProjectContext");
     assertContains(jsxContent, "function applyTimelineAction");
     assertContains(jsxContent, "function getAvailableEffects");
+    assertContains(jsxContent, "function captureCurrentFrame");
     assertContains(jsxContent, "apply_video_effect");
     assertContains(jsxContent, "apply_video_transition");
     assertContains(jsxContent, "transition_interval");
     assertContains(jsxContent, "markers_interval");
     assertContains(jsxContent, "razor_at");
+    assertContains(jsxContent, "set_in_out");
+    assertContains(jsxContent, "save_project");
     assertContains(jsxContent, "flash_transition");
     assertContains(jsxContent, "organize_bins");
 });
@@ -364,6 +367,8 @@ test("AssistantService exports ask and buildAssetUrl", () => {
     assert(AssistantService.SUPPORTED_ACTIONS.includes("transition_interval"));
     assert(AssistantService.SUPPORTED_ACTIONS.includes("markers_interval"));
     assert(AssistantService.SUPPORTED_ACTIONS.includes("razor_at"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("set_in_out"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("save_project"));
 });
 
 test("AssistantService.buildAssetUrl builds valid search URLs", () => {
@@ -386,6 +391,7 @@ test("HTML has AI Assistant tab and quick prompts", () => {
     assertContains(htmlContent, "aiTab");
     assertContains(htmlContent, "aiChatList");
     assertContains(htmlContent, "btnAiImage");
+    assertContains(htmlContent, "btnAiCaptureFrame");
     assertContains(htmlContent, "aiImageInput");
     assertContains(htmlContent, "aiImagePreview");
     assertContains(htmlContent, "assistantService.js");

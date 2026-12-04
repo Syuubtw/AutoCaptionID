@@ -734,7 +734,27 @@ function applyTimelineAction(actionType, label, note) {
             var marker = seq.markers.createMarker(ticksToSeconds(pos.ticks));
             marker.name = label || "AI Marker";
             if (note) marker.comments = note;
+            if (marker.setColorByIndex) marker.setColorByIndex(6); // Blue
             return makeResult(true, { message: "Marker \"" + marker.name + "\" ditambahkan di posisi playhead." });
+        }
+
+        if (actionType === "save_project") {
+            app.project.save();
+            return makeResult(true, { message: "Project Premiere Pro berhasil disimpan." });
+        }
+
+        if (actionType === "set_in_out") {
+            var ioParts = (note || "").split(",");
+            var inS = parseFloat(ioParts[0]);
+            var outS = ioParts.length > 1 ? parseFloat(ioParts[1]) : NaN;
+            var sDur = ticksToSeconds(seq.end);
+            if (isNaN(inS) || inS < 0) inS = 0;
+            if (isNaN(outS) || outS <= inS || outS > sDur) outS = sDur;
+            seq.setInPoint(inS);
+            seq.setOutPoint(outS);
+            return makeResult(true, {
+                message: "In/Out Point diatur: " + formatDuration(inS) + " → " + formatDuration(outS) + "."
+            });
         }
 
         if (actionType === "organize_bins") {
@@ -776,6 +796,7 @@ function applyTimelineAction(actionType, label, note) {
             for (var mt = mInt; mt < totalDur - 0.1; mt += mInt) {
                 var mk = seq.markers.createMarker(mt);
                 mk.name = mName + " (" + Math.round(mt) + "s)";
+                if (mk.setColorByIndex) mk.setColorByIndex(4); // Yellow
                 mCount++;
             }
             return makeResult(true, { message: mCount + " marker dipasang setiap " + mInt + " detik." });
@@ -1012,5 +1033,48 @@ function getAvailableEffects() {
         });
     } catch (e) {
         return makeResult(false, "getAvailableEffects error: " + e.toString());
+    }
+}
+
+// ============================================================
+//  Fungsi 7: Capture Current Frame dari Sequence (untuk AI Vision)
+// ============================================================
+
+function captureCurrentFrame() {
+    try {
+        if (!app.project || !app.project.activeSequence) {
+            return makeResult(false, "Tidak ada sequence aktif untuk di-capture.");
+        }
+        app.enableQE();
+        var qeSeq = qe.project.getActiveSequence();
+        if (!qeSeq) {
+            return makeResult(false, "QE Sequence tidak tersedia.");
+        }
+
+        var tempFolder = Folder.temp.fsName;
+        var framePath  = tempFolder + "\\autocaption_frame.png";
+        var oldFile    = new File(framePath);
+        if (oldFile.exists) oldFile.remove();
+
+        var tc = qeSeq.CTI.timecode;
+        qeSeq.exportFramePNG(tc, framePath);
+
+        var outFile = new File(framePath);
+        var wait = 0;
+        while (!outFile.exists && wait < 12) {
+            $.sleep(250);
+            wait++;
+        }
+
+        if (!outFile.exists || outFile.length === 0) {
+            return makeResult(false, "Gagal meng-capture frame dari sequence.");
+        }
+
+        return makeResult(true, {
+            framePath: framePath,
+            timecode:  tc
+        });
+    } catch (e) {
+        return makeResult(false, "captureCurrentFrame error: " + e.toString());
     }
 }

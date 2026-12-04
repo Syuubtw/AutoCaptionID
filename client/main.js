@@ -897,6 +897,7 @@
     const btnAiSend      = document.getElementById("btnAiSend");
     const aiQuick        = document.getElementById("aiQuickPrompts");
     const btnAiImage     = document.getElementById("btnAiImage");
+    const btnAiCapture   = document.getElementById("btnAiCaptureFrame");
     const aiImageInput   = document.getElementById("aiImageInput");
     const aiImagePreview = document.getElementById("aiImagePreview");
     const aiImageThumb   = document.getElementById("aiImageThumb");
@@ -1105,6 +1106,34 @@
         aiImageInput.addEventListener("change", (e) => {
             if (e.target.files && e.target.files[0]) {
                 setPendingAiImage(e.target.files[0]);
+            }
+        });
+    }
+    if (btnAiCapture) {
+        btnAiCapture.addEventListener("click", async () => {
+            btnAiCapture.disabled = true;
+            try {
+                const raw = await evalScript("captureCurrentFrame()");
+                const res = JSON.parse(raw);
+                if (!res.success) {
+                    appendAiMessage("bot", "⚠️ " + res.error);
+                    return;
+                }
+                const fs = require("fs");
+                const buf = fs.readFileSync(res.framePath);
+                const b64 = buf.toString("base64");
+                pendingAiImage = {
+                    mimeType: "image/png",
+                    base64:   b64,
+                    dataUrl:  "data:image/png;base64," + b64,
+                };
+                if (aiImageThumb) aiImageThumb.src = pendingAiImage.dataUrl;
+                if (aiImagePreview) aiImagePreview.classList.remove("hidden");
+                try { fs.unlinkSync(res.framePath); } catch (_) {}
+            } catch (err) {
+                appendAiMessage("bot", "❌ Gagal capture frame: " + err.message);
+            } finally {
+                btnAiCapture.disabled = false;
             }
         });
     }
