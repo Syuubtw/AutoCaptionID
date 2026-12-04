@@ -593,12 +593,18 @@ function _razorAtSeconds(seq, qeSeq, sec) {
     qeSeq.razor(qeSeq.CTI.timecode);
 }
 
+function _makeTime(sec) {
+    var t = new Time();
+    t.seconds = sec;
+    return t;
+}
+
 function _applyOpacityFade(clip, fadeIn) {
     if (!clip || !clip.components) return false;
     var opacityProp = null;
     for (var i = 0; i < clip.components.numItems; i++) {
         var comp = clip.components[i];
-        if (comp.displayName === "Opacity" || comp.matchName === "ADBE Opacity") {
+        if (comp.displayName === "Opacity" || comp.matchName === "AE.ADBE Opacity" || comp.matchName === "ADBE Opacity") {
             for (var p = 0; p < comp.properties.numItems; p++) {
                 if (comp.properties[p].displayName === "Opacity") {
                     opacityProp = comp.properties[p];
@@ -615,17 +621,23 @@ function _applyOpacityFade(clip, fadeIn) {
     var fadeDur  = dur > 1.0 ? 0.45 : dur * 0.4;
     if (fadeDur <= 0.05) return false;
 
-    opacityProp.setTimeVarying(true);
+    if (!opacityProp.isTimeVarying()) {
+        opacityProp.setTimeVarying(true);
+    }
     if (fadeIn) {
-        opacityProp.addKey(startSec);
-        opacityProp.setValueAtKey(startSec, 0, true);
-        opacityProp.addKey(startSec + fadeDur);
-        opacityProp.setValueAtKey(startSec + fadeDur, 100, true);
+        var t1 = _makeTime(startSec);
+        var t2 = _makeTime(startSec + fadeDur);
+        opacityProp.addKey(t1);
+        opacityProp.setValueAtKey(t1, 0, true);
+        opacityProp.addKey(t2);
+        opacityProp.setValueAtKey(t2, 100, true);
     } else {
-        opacityProp.addKey(endSec - fadeDur);
-        opacityProp.setValueAtKey(endSec - fadeDur, 100, true);
-        opacityProp.addKey(endSec);
-        opacityProp.setValueAtKey(endSec, 0, true);
+        var t3 = _makeTime(endSec - fadeDur);
+        var t4 = _makeTime(endSec);
+        opacityProp.addKey(t3);
+        opacityProp.setValueAtKey(t3, 100, true);
+        opacityProp.addKey(t4);
+        opacityProp.setValueAtKey(t4, 0, true);
     }
     return true;
 }
@@ -635,7 +647,7 @@ function _applyZoomIn(clip) {
     var scaleProp = null;
     for (var i = 0; i < clip.components.numItems; i++) {
         var comp = clip.components[i];
-        if (comp.displayName === "Motion" || comp.matchName === "ADBE Motion") {
+        if (comp.displayName === "Motion" || comp.matchName === "AE.ADBE Motion" || comp.matchName === "ADBE Motion") {
             for (var p = 0; p < comp.properties.numItems; p++) {
                 if (comp.properties[p].displayName === "Scale") {
                     scaleProp = comp.properties[p];
@@ -653,11 +665,15 @@ function _applyZoomIn(clip) {
     var baseScale = scaleProp.getValue();
     if (!baseScale || isNaN(baseScale)) baseScale = 100;
 
-    scaleProp.setTimeVarying(true);
-    scaleProp.addKey(startSec);
-    scaleProp.setValueAtKey(startSec, baseScale, true);
-    scaleProp.addKey(endSec);
-    scaleProp.setValueAtKey(endSec, baseScale * 1.15, true);
+    if (!scaleProp.isTimeVarying()) {
+        scaleProp.setTimeVarying(true);
+    }
+    var tStart = _makeTime(startSec);
+    var tEnd   = _makeTime(endSec);
+    scaleProp.addKey(tStart);
+    scaleProp.setValueAtKey(tStart, baseScale, true);
+    scaleProp.addKey(tEnd);
+    scaleProp.setValueAtKey(tEnd, baseScale * 1.15, true);
     return true;
 }
 
