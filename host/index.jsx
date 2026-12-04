@@ -558,6 +558,8 @@ function _getFirstSelectedVideoClip(seq) {
 
 function _findMatchingQEClip(qeSeq, targetClip) {
     if (!qeSeq || !targetClip) return null;
+    var targetStartSec = targetClip.start ? ticksToSeconds(targetClip.start.ticks) : -1;
+    var fallbackMatch = null;
     var numTracks = qeSeq.numVideoTracks;
     for (var t = 0; t < numTracks; t++) {
         var tr = qeSeq.getVideoTrackAt(t);
@@ -565,11 +567,30 @@ function _findMatchingQEClip(qeSeq, targetClip) {
         for (var c = 0; c < tr.numItems; c++) {
             var item = tr.getItemAt(c);
             if (item && item.type !== "Empty" && item.name === targetClip.name) {
-                return item;
+                if (!fallbackMatch) fallbackMatch = item;
+                if (targetStartSec >= 0 && item.start && Math.abs(item.start.secs - targetStartSec) < 0.05) {
+                    return item;
+                }
             }
         }
     }
-    return null;
+    return fallbackMatch;
+}
+
+function _getTransitionDuration(qeSeq, frames) {
+    var sep = ":";
+    try {
+        var tc = qeSeq.CTI.timecode || "";
+        if (tc.indexOf(";") !== -1) sep = ";";
+    } catch (_) {}
+    var ff = frames < 10 ? "0" + frames : String(frames);
+    return "00" + sep + "00" + sep + "00" + sep + ff;
+}
+
+function _razorAtSeconds(seq, qeSeq, sec) {
+    seq.setPlayerPosition(String(Math.round(sec * TICKS_PER_SECOND)));
+    $.sleep(40);
+    qeSeq.razor(qeSeq.CTI.timecode);
 }
 
 function _applyOpacityFade(clip, fadeIn) {
@@ -728,6 +749,85 @@ function applyTimelineAction(actionType, label, note) {
             return makeResult(true, { message: moved + " item dirapikan ke folder bin." });
         }
 
+        if (actionType === "markers_interval") {
+            var mSpec = (note || "10|Marker").split("|");
+            var mInt = parseFloat(mSpec[0]);
+            var mName = mSpec.length > 1 ? mSpec[1].replace(/^\s+|\s+$/g, "") : "Marker";
+            if (isNaN(mInt) || mInt < 0.5) mInt = 10;
+
+            var totalDur = ticksToSeconds(seq.end);
+            var mCount = 0;
+            for (var mt = mInt; mt < totalDur - 0.1; mt += mInt) {
+                var mk = seq.markers.createMarker(mt);
+                mk.name = mName + " (" + Math.round(mt) + "s)";
+                mCount++;
+            }
+            return makeResult(true, { message: mCount + " marker dipasang setiap " + mInt + " detik." });
+        }
+
+        if (actionType === "razor_at") {
+            app.enableQE();
+            var qeSeqR = qe.project.getActiveSequence();
+            var rawTimes = (note || "").split(",");
+            var seqEndSec = ticksToSeconds(seq.end);
+            var cutCount = 0;
+            for (var ri = 0; ri < rawTimes.length; ri++) {
+                var rSec = parseFloat(rawTimes[ri]);
+                if (!isNaN(rSec) && rSec > 0.05 && rSec < seqEndSec - 0.05) {
+                    try {
+                        _razorAtSeconds(seq, qeSeqR, rSec);
+                        cutCount++;
+                    } catch (_) {}
+                }
+            }
+            return makeResult(true, { message: cutCount + " titik potong dibuat di timeline." });
+        }
+
+        if (actionType === "transition_interval") {
+            app.enableQE();
+            var qeSeqInt = qe.project.getActiveSequence();
+            var spec = (note || "10|Dip to White").split("|");
+            var intervalSec = parseFloat(spec[0]);
+            var trIntervalName = spec.length > 1 ? spec[1].replace(/^\s+|\s+$/g, "") : "Dip to White";
+            if (isNaN(intervalSec) || intervalSec < 0.5) intervalSec = 10;
+
+            var trItem = qe.project.getVideoTransitionByName(trIntervalName);
+            if (!trItem) return makeResult(false, "Transisi \"" + trIntervalName + "\" tidak ditemukan di Premiere Pro.");
+
+            var seqDur = ticksToSeconds(seq.end);
+            if (seqDur <= intervalSec) {
+                return makeResult(false, "Durasi sequence (" + seqDur.toFixed(1) + "s) lebih pendek dari interval " + intervalSec + "s.");
+            }
+
+            var cutTimes = [];
+            for (var t = intervalSec; t < seqDur - 0.3; t += intervalSec) {
+                try {
+                    _razorAtSeconds(seq, qeSeqInt, t);
+                    cutTimes.push(t);
+                } catch (_) {}
+            }
+
+            var appliedCount = 0;
+            var durStr = _getTransitionDuration(qeSeqInt, 8);
+            var qeVTrack = qeSeqInt.getVideoTrackAt(0);
+            if (qeVTrack) {
+                for (var ci = 1; ci < qeVTrack.numItems; ci++) {
+                    var segClip = qeVTrack.getItemAt(ci);
+                    if (segClip && segClip.type !== "Empty" && segClip.start && segClip.start.secs >= intervalSec - 0.2) {
+                        try {
+                            segClip.addTransition(trItem, true, durStr);
+                            appliedCount++;
+                        } catch (_) {}
+                    }
+                }
+            }
+
+            return makeResult(true, {
+                message: "Berhasil membuat " + cutTimes.length + " potongan & memasang \"" +
+                         trIntervalName + "\" setiap " + intervalSec + " detik (" + appliedCount + " transisi terpasang)."
+            });
+        }
+
         // Aksi berbasis klip terpilih
         var clip = _getFirstSelectedVideoClip(seq);
         if (!clip) {
@@ -766,14 +866,14 @@ function applyTimelineAction(actionType, label, note) {
         if (actionType === "flash_transition") {
             var trans = qe.project.getVideoTransitionByName("Dip to White");
             if (!trans) return makeResult(false, "Transisi 'Dip to White' tidak ditemukan.");
-            qeClip.addTransition(trans, true, "00;00;00;10");
+            qeClip.addTransition(trans, true, _getTransitionDuration(qeSeq, 10));
             return makeResult(true, { message: "Flash Transition (Dip to White) dipasang di awal klip \"" + clip.name + "\"." });
         }
 
         if (actionType === "cross_dissolve") {
             var cd = qe.project.getVideoTransitionByName("Cross Dissolve");
             if (!cd) return makeResult(false, "Transisi 'Cross Dissolve' tidak ditemukan.");
-            qeClip.addTransition(cd, true, "00;00;00;15");
+            qeClip.addTransition(cd, true, _getTransitionDuration(qeSeq, 15));
             return makeResult(true, { message: "Cross Dissolve dipasang di awal klip \"" + clip.name + "\"." });
         }
 
@@ -818,69 +918,8 @@ function applyTimelineAction(actionType, label, note) {
             var trName = note || label;
             var trObj = qe.project.getVideoTransitionByName(trName);
             if (!trObj) return makeResult(false, "Transisi \"" + trName + "\" tidak ditemukan di Premiere Pro Anda.");
-            qeClip.addTransition(trObj, true, "00;00;00;12");
+            qeClip.addTransition(trObj, true, _getTransitionDuration(qeSeq, 12));
             return makeResult(true, { message: "Transisi \"" + trName + "\" dipasang di awal klip \"" + clip.name + "\"." });
-        }
-
-        if (actionType === "transition_interval") {
-            var spec = (note || "10|Dip to White").split("|");
-            var intervalSec = parseFloat(spec[0]);
-            var trIntervalName = spec.length > 1 ? spec[1].replace(/^\s+|\s+$/g, "") : "Dip to White";
-            if (isNaN(intervalSec) || intervalSec < 0.5) intervalSec = 10;
-
-            var trItem = qe.project.getVideoTransitionByName(trIntervalName);
-            if (!trItem) return makeResult(false, "Transisi \"" + trIntervalName + "\" tidak ditemukan di Premiere Pro.");
-
-            var seqDur = ticksToSeconds(seq.end);
-            if (seqDur <= intervalSec) {
-                return makeResult(false, "Durasi sequence (" + seqDur.toFixed(1) + "s) lebih pendek dari interval " + intervalSec + "s.");
-            }
-
-            // Potong di setiap kelipatan intervalSec menggunakan posisi CTI
-            var cutTimes = [];
-            for (var t = intervalSec; t < seqDur - 0.3; t += intervalSec) {
-                seq.setPlayerPosition(String(Math.round(t * TICKS_PER_SECOND)));
-                try {
-                    qeSeq.razor(qeSeq.CTI.timecode);
-                    cutTimes.push(t);
-                } catch (_) {}
-            }
-
-            // Pasang transisi di setiap titik potong pada Video Track 1
-            var appliedCount = 0;
-            var qeVTrack = qeSeq.getVideoTrackAt(0);
-            if (qeVTrack) {
-                for (var ci = 1; ci < qeVTrack.numItems; ci++) {
-                    var segClip = qeVTrack.getItemAt(ci);
-                    if (segClip && segClip.type !== "Empty") {
-                        try {
-                            segClip.addTransition(trItem, true, "00;00;00;08");
-                            appliedCount++;
-                        } catch (_) {}
-                    }
-                }
-            }
-
-            return makeResult(true, {
-                message: "Berhasil membuat " + cutTimes.length + " potongan & memasang \"" +
-                         trIntervalName + "\" setiap " + intervalSec + " detik (" + appliedCount + " transisi terpasang)."
-            });
-        }
-
-        if (actionType === "markers_interval") {
-            var mSpec = (note || "10|Marker").split("|");
-            var mInt = parseFloat(mSpec[0]);
-            var mName = mSpec.length > 1 ? mSpec[1].replace(/^\s+|\s+$/g, "") : "Marker";
-            if (isNaN(mInt) || mInt < 0.5) mInt = 10;
-
-            var totalDur = ticksToSeconds(seq.end);
-            var mCount = 0;
-            for (var mt = mInt; mt < totalDur - 0.1; mt += mInt) {
-                var mk = seq.markers.createMarker(mt);
-                mk.name = mName + " (" + Math.round(mt) + "s)";
-                mCount++;
-            }
-            return makeResult(true, { message: mCount + " marker dipasang setiap " + mInt + " detik." });
         }
 
         if (actionType === "apply_audio_effect") {

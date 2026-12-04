@@ -953,7 +953,11 @@
             const raw = await evalScript(
                 `applyTimelineAction("${esc(act.type)}", "${esc(act.label)}", "${esc(act.note)}")`
             );
-            return JSON.parse(raw);
+            const parsed = JSON.parse(raw);
+            if (parsed.success) {
+                refreshSequenceInfo();
+            }
+            return parsed;
         };
 
         if ((actions && actions.length) || (assets && assets.length) || (sources && sources.length)) {
