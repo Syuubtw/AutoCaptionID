@@ -92,7 +92,10 @@ var AssistantService = (function () {
             "3. Pilih efek/transisi dari DAFTAR EFEK & TRANSISI YANG TERPASANG DI PREMIERE PRO USER (atau aksi preset) ke dalam `actions` agar user bisa langsung mengeksekusinya ke klip terpilih.\n" +
             "4. Jika user butuh SFX/B-Roll/Overlay/Font tambahan, sertakan di `assets`.\n\n" +
             "DAFTAR AKSI OTOMATIS YANG TERSEDIA (`type` di `actions`):\n" +
-            "- apply_video_effect     : Pasang Video Effect apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek di daftar (misal: \"Lumetri Color\", \"VR Chromatic Aberration\", \"Turbulent Displace\", \"Sharpen\")\n" +
+            "- apply_video_effect     : Pasang Video Effect apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek, dan SERTAKAN parameter slider setelah tanda `|` agar langsung terlihat hasilnya! Format: `NamaEfek|Prop1=Angka,Prop2=Angka`.\n" +
+            "                           Contoh Lumetri Color: `Lumetri Color|Exposure=0.2,Contrast=25,Highlights=-20,Shadows=15,Temperature=-10,Saturation=112`\n" +
+            "                           Contoh Gaussian Blur: `Gaussian Blur|Blurriness=30`\n" +
+            "                           Contoh Sharpen: `Sharpen|Sharpen Amount=25`\n" +
             "- apply_video_transition : Pasang Video Transition apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS transisi di daftar (misal: \"Dip to White\", \"Dip to Black\", \"Slide\", \"Push\", \"Cross Zoom\")\n" +
             "- apply_audio_effect     : Pasang Audio Effect dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek audio\n" +
             "- flash_transition       : Shortcut Flash / Dip to White di klip terpilih\n" +

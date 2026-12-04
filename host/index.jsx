@@ -640,6 +640,50 @@ function _applyZoomIn(clip) {
     return true;
 }
 
+/**
+ * Mengatur nilai properti pada efek/component di klip reguler.
+ * @param {TrackItem} clip
+ * @param {string} componentName
+ * @param {string} paramSpec - Contoh: "Contrast=25,Highlights=-20,Saturation=115"
+ * @returns {Array<string>} Daftar properti yang berhasil diubah
+ */
+function _setClipComponentParams(clip, componentName, paramSpec) {
+    var applied = [];
+    if (!clip || !clip.components || !paramSpec) return applied;
+
+    var pairs = paramSpec.split(",");
+    var wanted = {};
+    for (var i = 0; i < pairs.length; i++) {
+        var kv = pairs[i].split("=");
+        if (kv.length === 2) {
+            var k = kv[0].replace(/^\s+|\s+$/g, "").toLowerCase();
+            var v = parseFloat(kv[1]);
+            if (k && !isNaN(v)) wanted[k] = v;
+        }
+    }
+
+    var targetLower = (componentName || "").toLowerCase();
+    // Cari dari belakang agar mengambil efek yang baru saja ditambahkan
+    for (var c = clip.components.numItems - 1; c >= 0; c--) {
+        var comp = clip.components[c];
+        var compName = (comp.displayName || "").toLowerCase();
+        if (compName.indexOf(targetLower) !== -1 || targetLower.indexOf(compName) !== -1) {
+            for (var p = 0; p < comp.properties.numItems; p++) {
+                var prop = comp.properties[p];
+                var pName = (prop.displayName || "").toLowerCase();
+                if (wanted.hasOwnProperty(pName)) {
+                    try {
+                        prop.setValue(wanted[pName], true);
+                        applied.push(prop.displayName + "=" + wanted[pName]);
+                    } catch (_) {}
+                }
+            }
+            if (applied.length > 0) break;
+        }
+    }
+    return applied;
+}
+
 function applyTimelineAction(actionType, label, note) {
     try {
         if (!app.project) return makeResult(false, "Tidak ada project yang terbuka.");
@@ -737,7 +781,11 @@ function applyTimelineAction(actionType, label, note) {
             var blur = qe.project.getVideoEffectByName("Gaussian Blur");
             if (!blur) return makeResult(false, "Efek 'Gaussian Blur' tidak ditemukan.");
             qeClip.addVideoEffect(blur);
-            return makeResult(true, { message: "Efek Gaussian Blur ditambahkan ke \"" + clip.name + "\". Atur Blurriness di Effect Controls." });
+            var blurChanged = _setClipComponentParams(clip, "Gaussian Blur", "Blurriness=25");
+            return makeResult(true, {
+                message: "Efek Gaussian Blur ditambahkan ke \"" + clip.name + "\"" +
+                         (blurChanged.length ? " (" + blurChanged.join(", ") + ")" : "") + "."
+            });
         }
 
         if (actionType === "black_and_white") {
@@ -748,11 +796,22 @@ function applyTimelineAction(actionType, label, note) {
         }
 
         if (actionType === "apply_video_effect") {
-            var fxName = note || label;
+            var rawSpec = note || label || "";
+            var pipeIdx = rawSpec.indexOf("|");
+            var fxName = pipeIdx !== -1 ? rawSpec.substring(0, pipeIdx).replace(/^\s+|\s+$/g, "") : rawSpec;
+            var paramSpec = pipeIdx !== -1 ? rawSpec.substring(pipeIdx + 1) : "";
+
             var fx = qe.project.getVideoEffectByName(fxName);
             if (!fx) return makeResult(false, "Efek video \"" + fxName + "\" tidak ditemukan di Premiere Pro Anda.");
             qeClip.addVideoEffect(fx);
-            return makeResult(true, { message: "Efek \"" + fxName + "\" diterapkan ke \"" + clip.name + "\"." });
+
+            var changed = paramSpec ? _setClipComponentParams(clip, fxName, paramSpec) : [];
+            var detail = changed.length > 0
+                ? " dengan setting: " + changed.join(", ")
+                : " (nilai default — sesuaikan slider di Effect Controls / Lumetri)";
+            return makeResult(true, {
+                message: "Efek \"" + fxName + "\" diterapkan ke \"" + clip.name + "\"" + detail + "."
+            });
         }
 
         if (actionType === "apply_video_transition") {
