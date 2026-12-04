@@ -705,13 +705,15 @@ function _setClipComponentParams(clip, componentName, paramSpec) {
         var comp = clip.components[c];
         var compName = (comp.displayName || "").toLowerCase();
         if (compName.indexOf(targetLower) !== -1 || targetLower.indexOf(compName) !== -1) {
+            var doneProps = {};
             for (var p = 0; p < comp.properties.numItems; p++) {
                 var prop = comp.properties[p];
                 var pName = (prop.displayName || "").toLowerCase();
-                if (wanted.hasOwnProperty(pName)) {
+                if (wanted.hasOwnProperty(pName) && !doneProps[pName]) {
                     try {
                         prop.setValue(wanted[pName], true);
                         applied.push(prop.displayName + "=" + wanted[pName]);
+                        doneProps[pName] = true;
                     } catch (_) {}
                 }
             }
@@ -834,6 +836,73 @@ function applyTimelineAction(actionType, label, note) {
             var seqDur = ticksToSeconds(seq.end);
             if (seqDur <= intervalSec) {
                 return makeResult(false, "Durasi sequence (" + seqDur.toFixed(1) + "s) lebih pendek dari interval " + intervalSec + "s.");
+            }
+
+            // Jika ini Flash / Dip to White dan file white_flash.png tersedia,
+            // pasang sebagai Overlay Clip di Track V2 (seperti Adjustment Layer Flash, tanpa memotong V1!)
+            var isFlash = /white|flash/i.test(trIntervalName);
+            var flashPng = new File(Folder.temp.fsName + "\\autocaption_white_flash.png");
+            if (isFlash && flashPng.exists && seq.videoTracks && seq.videoTracks.numTracks >= 2) {
+                var genBin = findOrCreateBin(app.project.rootItem, "AutoCaption_Generated");
+                var flashItem = null;
+                if (genBin) {
+                    for (var bi = 0; bi < genBin.children.numItems; bi++) {
+                        if (genBin.children[bi].name.indexOf("autocaption_white_flash") !== -1) {
+                            flashItem = genBin.children[bi];
+                            break;
+                        }
+                    }
+                    if (!flashItem) {
+                        var beforeCnt = genBin.children.numItems;
+                        app.project.importFiles([flashPng.fsName], true, genBin, false);
+                        if (genBin.children.numItems > beforeCnt) {
+                            flashItem = genBin.children[genBin.children.numItems - 1];
+                        }
+                    }
+                }
+
+                if (flashItem) {
+                    var v2Track = seq.videoTracks[1];
+                    var flashCount = 0;
+                    for (var ft = intervalSec; ft < seqDur - 0.2; ft += intervalSec) {
+                        var flashStart = ft - 0.15;
+                        if (flashStart < 0) flashStart = 0;
+                        try {
+                            v2Track.overwriteClip(flashItem, flashStart);
+                            var inserted = v2Track.clips[v2Track.clips.numItems - 1];
+                            if (inserted) {
+                                inserted.end = _makeTime(flashStart + 0.35);
+                                // Pasang keyframe Opacity 0 -> 100 -> 0
+                                for (var ci2 = 0; ci2 < inserted.components.numItems; ci2++) {
+                                    var comp2 = inserted.components[ci2];
+                                    if (comp2.displayName === "Opacity" || comp2.matchName === "AE.ADBE Opacity" || comp2.matchName === "ADBE Opacity") {
+                                        for (var pi2 = 0; pi2 < comp2.properties.numItems; pi2++) {
+                                            if (comp2.properties[pi2].displayName === "Opacity") {
+                                                var opProp = comp2.properties[pi2];
+                                                var baseIn = ticksToSeconds(inserted.inPoint.ticks);
+                                                if (!opProp.isTimeVarying()) opProp.setTimeVarying(true);
+                                                var kt1 = _makeTime(baseIn);
+                                                var kt2 = _makeTime(baseIn + 0.10);
+                                                var kt3 = _makeTime(baseIn + 0.35);
+                                                opProp.addKey(kt1); opProp.setValueAtKey(kt1, 0, true);
+                                                opProp.addKey(kt2); opProp.setValueAtKey(kt2, 100, true);
+                                                opProp.addKey(kt3); opProp.setValueAtKey(kt3, 0, true);
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                flashCount++;
+                            }
+                        } catch (_) {}
+                    }
+                    if (flashCount > 0) {
+                        return makeResult(true, {
+                            message: "Berhasil membuat " + flashCount + " Flash Overlay di Track V2 setiap " +
+                                     intervalSec + " detik (klip V1 tetap utuh)."
+                        });
+                    }
+                }
             }
 
             var cutTimes = [];
@@ -1052,22 +1121,36 @@ function captureCurrentFrame() {
         }
 
         var tempFolder = Folder.temp.fsName;
-        var framePath  = tempFolder + "\\autocaption_frame.png";
+        var baseName   = tempFolder + "\\autocaption_frame";
+        var framePath  = baseName + ".png";
         var oldFile    = new File(framePath);
         if (oldFile.exists) oldFile.remove();
 
         var tc = qeSeq.CTI.timecode;
-        qeSeq.exportFramePNG(tc, framePath);
+        // Coba dengan ekstensi .png dan tanpa ekstensi (perbedaan perilaku antar versi Premiere)
+        try { qeSeq.exportFramePNG(tc, framePath); } catch (_) {}
 
         var outFile = new File(framePath);
         var wait = 0;
-        while (!outFile.exists && wait < 12) {
-            $.sleep(250);
+        while (!outFile.exists && wait < 8) {
+            $.sleep(200);
             wait++;
         }
 
+        if (!outFile.exists) {
+            try { qeSeq.exportFramePNG(tc, baseName); } catch (_) {}
+            wait = 0;
+            while (!outFile.exists && wait < 8) {
+                $.sleep(200);
+                wait++;
+            }
+        }
+
         if (!outFile.exists || outFile.length === 0) {
-            return makeResult(false, "Gagal meng-capture frame dari sequence.");
+            return makeResult(false,
+                "Premiere versi ini menolak exportFramePNG otomatis. " +
+                "Sebagai gantinya, tekan Ctrl+Shift+E (Export Frame) atau Win+Shift+S lalu Ctrl+V di chat!"
+            );
         }
 
         return makeResult(true, {
