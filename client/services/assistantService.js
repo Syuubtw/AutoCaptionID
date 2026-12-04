@@ -27,7 +27,9 @@ var AssistantService = (function () {
         "organize_bins",
         "apply_video_effect",
         "apply_video_transition",
-        "apply_audio_effect"
+        "apply_audio_effect",
+        "transition_interval",
+        "markers_interval"
     ];
 
     /**
@@ -103,6 +105,8 @@ var AssistantService = (function () {
             "                           Contoh Gaussian Blur: `Gaussian Blur|Blurriness=30`\n" +
             "                           Contoh Sharpen: `Sharpen|Sharpen Amount=25`\n" +
             "- apply_video_transition : Pasang Video Transition apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS transisi di daftar (misal: \"Dip to White\", \"Dip to Black\", \"Slide\", \"Push\", \"Cross Zoom\")\n" +
+            "- transition_interval    : Potong klip secara otomatis setiap N detik di seluruh timeline lalu pasang transisi di setiap potongan! WAJIB dipakai jika user minta transisi/flash berulang seperti 'setiap 10 detik', 'tiap 5 detik'. Format `note`: `Detik|NamaTransisi`, contoh: `10|Dip to White` atau `5|Cross Dissolve`\n" +
+            "- markers_interval       : Pasang marker berulang setiap N detik di seluruh timeline. Format `note`: `Detik|NamaMarker`, contoh: `10|Flash`\n" +
             "- apply_audio_effect     : Pasang Audio Effect dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek audio\n" +
             "- flash_transition       : Shortcut Flash / Dip to White di klip terpilih\n" +
             "- cross_dissolve         : Shortcut Cross Dissolve di klip terpilih\n" +

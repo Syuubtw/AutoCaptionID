@@ -339,6 +339,8 @@ test("ExtendScript has AI Assistant functions", () => {
     assertContains(jsxContent, "function getAvailableEffects");
     assertContains(jsxContent, "apply_video_effect");
     assertContains(jsxContent, "apply_video_transition");
+    assertContains(jsxContent, "transition_interval");
+    assertContains(jsxContent, "markers_interval");
     assertContains(jsxContent, "flash_transition");
     assertContains(jsxContent, "organize_bins");
 });
@@ -358,6 +360,8 @@ test("AssistantService exports ask and buildAssetUrl", () => {
     assert(AssistantService.SUPPORTED_ACTIONS.includes("flash_transition"));
     assert(AssistantService.SUPPORTED_ACTIONS.includes("apply_video_effect"));
     assert(AssistantService.SUPPORTED_ACTIONS.includes("apply_video_transition"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("transition_interval"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("markers_interval"));
 });
 
 test("AssistantService.buildAssetUrl builds valid search URLs", () => {

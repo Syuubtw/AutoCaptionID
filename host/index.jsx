@@ -822,6 +822,67 @@ function applyTimelineAction(actionType, label, note) {
             return makeResult(true, { message: "Transisi \"" + trName + "\" dipasang di awal klip \"" + clip.name + "\"." });
         }
 
+        if (actionType === "transition_interval") {
+            var spec = (note || "10|Dip to White").split("|");
+            var intervalSec = parseFloat(spec[0]);
+            var trIntervalName = spec.length > 1 ? spec[1].replace(/^\s+|\s+$/g, "") : "Dip to White";
+            if (isNaN(intervalSec) || intervalSec < 0.5) intervalSec = 10;
+
+            var trItem = qe.project.getVideoTransitionByName(trIntervalName);
+            if (!trItem) return makeResult(false, "Transisi \"" + trIntervalName + "\" tidak ditemukan di Premiere Pro.");
+
+            var seqDur = ticksToSeconds(seq.end);
+            if (seqDur <= intervalSec) {
+                return makeResult(false, "Durasi sequence (" + seqDur.toFixed(1) + "s) lebih pendek dari interval " + intervalSec + "s.");
+            }
+
+            // Potong di setiap kelipatan intervalSec menggunakan posisi CTI
+            var cutTimes = [];
+            for (var t = intervalSec; t < seqDur - 0.3; t += intervalSec) {
+                seq.setPlayerPosition(String(Math.round(t * TICKS_PER_SECOND)));
+                try {
+                    qeSeq.razor(qeSeq.CTI.timecode);
+                    cutTimes.push(t);
+                } catch (_) {}
+            }
+
+            // Pasang transisi di setiap titik potong pada Video Track 1
+            var appliedCount = 0;
+            var qeVTrack = qeSeq.getVideoTrackAt(0);
+            if (qeVTrack) {
+                for (var ci = 1; ci < qeVTrack.numItems; ci++) {
+                    var segClip = qeVTrack.getItemAt(ci);
+                    if (segClip && segClip.type !== "Empty") {
+                        try {
+                            segClip.addTransition(trItem, true, "00;00;00;08");
+                            appliedCount++;
+                        } catch (_) {}
+                    }
+                }
+            }
+
+            return makeResult(true, {
+                message: "Berhasil membuat " + cutTimes.length + " potongan & memasang \"" +
+                         trIntervalName + "\" setiap " + intervalSec + " detik (" + appliedCount + " transisi terpasang)."
+            });
+        }
+
+        if (actionType === "markers_interval") {
+            var mSpec = (note || "10|Marker").split("|");
+            var mInt = parseFloat(mSpec[0]);
+            var mName = mSpec.length > 1 ? mSpec[1].replace(/^\s+|\s+$/g, "") : "Marker";
+            if (isNaN(mInt) || mInt < 0.5) mInt = 10;
+
+            var totalDur = ticksToSeconds(seq.end);
+            var mCount = 0;
+            for (var mt = mInt; mt < totalDur - 0.1; mt += mInt) {
+                var mk = seq.markers.createMarker(mt);
+                mk.name = mName + " (" + Math.round(mt) + "s)";
+                mCount++;
+            }
+            return makeResult(true, { message: mCount + " marker dipasang setiap " + mInt + " detik." });
+        }
+
         if (actionType === "apply_audio_effect") {
             var afxName = note || label;
             var afx = qe.project.getAudioEffectByName(afxName);
