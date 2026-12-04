@@ -227,6 +227,29 @@ html, body {
     border-color: var(--accent);
 }
 
+.ai-run-all-btn {
+    background: var(--success);
+}
+
+.ai-source-btn {
+    padding: 3px 8px;
+    font-size: 10px;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ai-source-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
+}
+
 .ai-input-bar {
     display: flex;
     gap: 6px;

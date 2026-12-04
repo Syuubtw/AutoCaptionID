@@ -336,6 +336,9 @@ test("ExtendScript has findOrCreateBin", () => {
 test("ExtendScript has AI Assistant functions", () => {
     assertContains(jsxContent, "function getProjectContext");
     assertContains(jsxContent, "function applyTimelineAction");
+    assertContains(jsxContent, "function getAvailableEffects");
+    assertContains(jsxContent, "apply_video_effect");
+    assertContains(jsxContent, "apply_video_transition");
     assertContains(jsxContent, "flash_transition");
     assertContains(jsxContent, "organize_bins");
 });
@@ -353,6 +356,8 @@ test("AssistantService exports ask and buildAssetUrl", () => {
     assert(typeof AssistantService.buildAssetUrl === "function");
     assert(Array.isArray(AssistantService.SUPPORTED_ACTIONS));
     assert(AssistantService.SUPPORTED_ACTIONS.includes("flash_transition"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("apply_video_effect"));
+    assert(AssistantService.SUPPORTED_ACTIONS.includes("apply_video_transition"));
 });
 
 test("AssistantService.buildAssetUrl builds valid search URLs", () => {

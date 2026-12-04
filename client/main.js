@@ -897,16 +897,47 @@
     const btnAiSend     = document.getElementById("btnAiSend");
     const aiQuick       = document.getElementById("aiQuickPrompts");
     const aiHistory     = [];
+    let cachedEffects   = null;
 
-    function appendAiMessage(role, text, actions, assets) {
+    function appendAiMessage(role, text, actions, assets, sources) {
         if (!aiChatList) return null;
         const msgEl = document.createElement("div");
         msgEl.className = "ai-msg " + (role === "user" ? "ai-msg-user" : "ai-msg-bot");
         msgEl.textContent = text;
 
-        if ((actions && actions.length) || (assets && assets.length)) {
+        const runOneAction = async (act) => {
+            const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+            const raw = await evalScript(
+                `applyTimelineAction("${esc(act.type)}", "${esc(act.label)}", "${esc(act.note)}")`
+            );
+            return JSON.parse(raw);
+        };
+
+        if ((actions && actions.length) || (assets && assets.length) || (sources && sources.length)) {
             const wrap = document.createElement("div");
             wrap.className = "ai-msg-actions";
+
+            if (actions && actions.length > 1) {
+                const runAllBtn = document.createElement("button");
+                runAllBtn.type = "button";
+                runAllBtn.className = "ai-action-btn ai-run-all-btn";
+                runAllBtn.textContent = `⚡ Jalankan Semua (${actions.length})`;
+                runAllBtn.addEventListener("click", async () => {
+                    runAllBtn.disabled = true;
+                    const logs = [];
+                    for (const act of actions) {
+                        try {
+                            const res = await runOneAction(act);
+                            logs.push(res.success ? "✅ " + res.message : "⚠️ " + res.error);
+                        } catch (err) {
+                            logs.push("❌ " + act.label + ": " + err.message);
+                        }
+                    }
+                    appendAiMessage("bot", logs.join("\n"));
+                    runAllBtn.disabled = false;
+                });
+                wrap.appendChild(runAllBtn);
+            }
 
             (actions || []).forEach(act => {
                 const btn = document.createElement("button");
@@ -915,12 +946,8 @@
                 btn.textContent = "⚡ " + act.label;
                 btn.addEventListener("click", async () => {
                     btn.disabled = true;
-                    const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
                     try {
-                        const raw = await evalScript(
-                            `applyTimelineAction("${esc(act.type)}", "${esc(act.label)}", "${esc(act.note)}")`
-                        );
-                        const res = JSON.parse(raw);
+                        const res = await runOneAction(act);
                         appendAiMessage("bot", res.success ? "✅ " + res.message : "⚠️ " + res.error);
                     } catch (err) {
                         appendAiMessage("bot", "❌ Gagal menjalankan aksi: " + err.message);
@@ -938,6 +965,18 @@
                 btn.textContent = "🔍 " + asset.label;
                 btn.addEventListener("click", () => {
                     csInterface.openURLInDefaultBrowser(AssistantService.buildAssetUrl(asset));
+                });
+                wrap.appendChild(btn);
+            });
+
+            (sources || []).forEach(src => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "ai-source-btn";
+                btn.textContent = "🌐 " + (src.title || "Sumber");
+                btn.title = src.url;
+                btn.addEventListener("click", () => {
+                    csInterface.openURLInDefaultBrowser(src.url);
                 });
                 wrap.appendChild(btn);
             });
@@ -965,7 +1004,7 @@
         appendAiMessage("user", text);
         aiPromptInput.value = "";
         btnAiSend.disabled = true;
-        const thinkingEl = appendAiMessage("bot", "⏳ Gemini sedang memproses…");
+        const thinkingEl = appendAiMessage("bot", "🌐 Mencari cara di internet…");
 
         try {
             let projectCtx = null;
@@ -974,12 +1013,31 @@
                 projectCtx = JSON.parse(rawCtx);
             } catch (_) {}
 
-            const res = await AssistantService.ask(text, apiKey, projectCtx, aiHistory);
+            if (!cachedEffects) {
+                try {
+                    const rawFx = await evalScript("getAvailableEffects()");
+                    const parsedFx = JSON.parse(rawFx);
+                    if (parsedFx && parsedFx.success) cachedEffects = parsedFx;
+                } catch (_) {}
+            }
+
+            const res = await AssistantService.ask(
+                text,
+                apiKey,
+                projectCtx,
+                aiHistory,
+                cachedEffects,
+                (phase) => {
+                    if (!thinkingEl) return;
+                    if (phase === "search") thinkingEl.textContent = "🌐 Mencari referensi efek di internet…";
+                    else if (phase === "plan") thinkingEl.textContent = "🤖 Memahami hasil & menyusun aksi Premiere…";
+                }
+            );
             if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
 
             aiHistory.push({ role: "user", text: text });
             aiHistory.push({ role: "model", text: res.reply });
-            appendAiMessage("bot", res.reply, res.actions, res.assets);
+            appendAiMessage("bot", res.reply, res.actions, res.assets, res.sources);
         } catch (err) {
             if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
             appendAiMessage("bot", "❌ " + err.message);

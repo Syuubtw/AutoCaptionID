@@ -747,8 +747,95 @@ function applyTimelineAction(actionType, label, note) {
             return makeResult(true, { message: "Efek Black & White diterapkan ke \"" + clip.name + "\"." });
         }
 
+        if (actionType === "apply_video_effect") {
+            var fxName = note || label;
+            var fx = qe.project.getVideoEffectByName(fxName);
+            if (!fx) return makeResult(false, "Efek video \"" + fxName + "\" tidak ditemukan di Premiere Pro Anda.");
+            qeClip.addVideoEffect(fx);
+            return makeResult(true, { message: "Efek \"" + fxName + "\" diterapkan ke \"" + clip.name + "\"." });
+        }
+
+        if (actionType === "apply_video_transition") {
+            var trName = note || label;
+            var trObj = qe.project.getVideoTransitionByName(trName);
+            if (!trObj) return makeResult(false, "Transisi \"" + trName + "\" tidak ditemukan di Premiere Pro Anda.");
+            qeClip.addTransition(trObj, true, "00;00;00;12");
+            return makeResult(true, { message: "Transisi \"" + trName + "\" dipasang di awal klip \"" + clip.name + "\"." });
+        }
+
+        if (actionType === "apply_audio_effect") {
+            var afxName = note || label;
+            var afx = qe.project.getAudioEffectByName(afxName);
+            if (!afx) return makeResult(false, "Efek audio \"" + afxName + "\" tidak ditemukan di Premiere Pro Anda.");
+            // Cari klip audio terpilih
+            var audioClip = null;
+            var selAll = seq.getSelection ? seq.getSelection() : [];
+            for (var ai = 0; ai < selAll.length; ai++) {
+                if (selAll[ai].mediaType === "Audio") { audioClip = selAll[ai]; break; }
+            }
+            if (!audioClip) return makeResult(false, "Pilih klip audio di timeline untuk menerapkan \"" + afxName + "\".");
+            var numAT = qeSeq.numAudioTracks;
+            var qeAudio = null;
+            for (var at = 0; at < numAT && !qeAudio; at++) {
+                var atr = qeSeq.getAudioTrackAt(at);
+                if (!atr) continue;
+                for (var ac = 0; ac < atr.numItems; ac++) {
+                    var aItem = atr.getItemAt(ac);
+                    if (aItem && aItem.type !== "Empty" && aItem.name === audioClip.name) {
+                        qeAudio = aItem;
+                        break;
+                    }
+                }
+            }
+            if (!qeAudio) return makeResult(false, "Klip audio terpilih tidak ditemukan di QE track.");
+            qeAudio.addAudioEffect(afx);
+            return makeResult(true, { message: "Efek audio \"" + afxName + "\" diterapkan ke \"" + audioClip.name + "\"." });
+        }
+
         return makeResult(false, "Tipe aksi tidak dikenal: " + actionType);
     } catch (e) {
         return makeResult(false, "applyTimelineAction error: " + e.toString());
+    }
+}
+
+// ============================================================
+//  Fungsi 6: Get Available Effects & Transitions (QE DOM)
+// ============================================================
+
+function getAvailableEffects() {
+    try {
+        app.enableQE();
+        var vEffects = [];
+        var vTrans   = [];
+        var aEffects = [];
+
+        try {
+            var rawVE = qe.project.getVideoEffectList();
+            if (rawVE && rawVE.length) {
+                for (var i = 0; i < rawVE.length && i < 180; i++) vEffects.push(rawVE[i]);
+            }
+        } catch (_) {}
+
+        try {
+            var rawVT = qe.project.getVideoTransitionList();
+            if (rawVT && rawVT.length) {
+                for (var j = 0; j < rawVT.length && j < 80; j++) vTrans.push(rawVT[j]);
+            }
+        } catch (_) {}
+
+        try {
+            var rawAE = qe.project.getAudioEffectList();
+            if (rawAE && rawAE.length) {
+                for (var k = 0; k < rawAE.length && k < 80; k++) aEffects.push(rawAE[k]);
+            }
+        } catch (_) {}
+
+        return makeResult(true, {
+            videoEffects:     vEffects,
+            videoTransitions: vTrans,
+            audioEffects:     aEffects
+        });
+    } catch (e) {
+        return makeResult(false, "getAvailableEffects error: " + e.toString());
     }
 }

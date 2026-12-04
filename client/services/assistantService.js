@@ -24,22 +24,36 @@ var AssistantService = (function () {
         "gaussian_blur",
         "black_and_white",
         "add_marker",
-        "organize_bins"
+        "organize_bins",
+        "apply_video_effect",
+        "apply_video_transition",
+        "apply_audio_effect"
     ];
 
     /**
-     * Kirim pesan ke AI Assistant dengan konteks project Premiere Pro.
+     * Kirim pesan ke AI Assistant:
+     *   Tahap 1: Search internet (Google Search Grounding) untuk memahami cara buat efek/aset.
+     *   Tahap 2: Susun tutorial + daftar aksi eksekusi sesuai efek yang tersedia di Premiere Pro.
      *
      * @param {string} userMessage
      * @param {string} apiKey
      * @param {object} [projectContext] - Output dari getProjectContext()
      * @param {Array<{role:string, text:string}>} [history]
-     * @returns {Promise<{reply:string, actions:Array, assets:Array}>}
+     * @param {object} [availableEffects] - Output dari getAvailableEffects()
+     * @param {function} [onPhase] - Callback status fase ("search" | "plan")
+     * @returns {Promise<{reply:string, actions:Array, assets:Array, sources:Array}>}
      */
-    async function ask(userMessage, apiKey, projectContext, history) {
+    async function ask(userMessage, apiKey, projectContext, history, availableEffects, onPhase) {
         if (!userMessage || !userMessage.trim()) {
             throw new Error("Pesan tidak boleh kosong.");
         }
+
+        // ── Tahap 1: Search internet terlebih dahulu ──
+        if (typeof onPhase === "function") onPhase("search");
+        const searchRes = await _searchWebWithGemini(userMessage.trim(), apiKey);
+
+        // ── Tahap 2: Rancang jawaban & eksekusi berdasarkan hasil search + efek Premiere ──
+        if (typeof onPhase === "function") onPhase("plan");
 
         const contextText = projectContext && projectContext.success
             ? `Konteks Project Premiere Pro saat ini:\n` +
@@ -53,30 +67,45 @@ var AssistantService = (function () {
               `${projectContext.projectAssets.sequence} sequence.`
             : "Konteks Project: belum ada project/sequence terbaca.";
 
+        let effectsText = "";
+        if (availableEffects && availableEffects.success) {
+            effectsText =
+                "\nDAFTAR EFEK & TRANSISI YANG TERPASANG DI PREMIERE PRO USER:\n" +
+                `- Video Effects: ${(availableEffects.videoEffects || []).slice(0, 120).join(", ")}\n` +
+                `- Video Transitions: ${(availableEffects.videoTransitions || []).slice(0, 60).join(", ")}\n` +
+                `- Audio Effects: ${(availableEffects.audioEffects || []).slice(0, 60).join(", ")}\n`;
+        }
+
+        const researchBlock = searchRes.summary
+            ? `\nHASIL PENCARIAN INTERNET TERBARU:\n${searchRes.summary}\n`
+            : "";
+
         const systemInstruction =
             "Kamu adalah AI Assistant senior untuk editor video di Adobe Premiere Pro (Bahasa Indonesia).\n" +
-            "Tugasmu membantu editor dalam 3 hal:\n" +
-            "1. Memberikan tutorial step-by-step yang jelas, praktis, dan akurat untuk efek/transisi/color grading/audio di Premiere Pro (termasuk angka setting yang disarankan).\n" +
-            "2. Jika efek/aksi yang diminta cocok dengan daftar aksi otomatis yang tersedia, sertakan di field `actions` agar user bisa klik langsung.\n" +
-            "3. Jika user mencari aset yang belum ada (SFX, musik, B-Roll, overlay, font), sertakan di field `assets` kata kunci pencarian spesifik.\n\n" +
-            "DAFTAR AKSI OTOMATIS YANG TERSEDIA (gunakan HANYA `type` persis ini di `actions` jika relevan):\n" +
-            "- flash_transition : Pasang transisi Flash / Dip to White di klip terpilih\n" +
-            "- cross_dissolve   : Pasang transisi Cross Dissolve di klip terpilih\n" +
-            "- fade_in          : Pasang animasi Fade In Opacity di awal klip terpilih\n" +
-            "- fade_out         : Pasang animasi Fade Out Opacity di akhir klip terpilih\n" +
-            "- zoom_in          : Pasang animasi Zoom In halus (+15%) pada klip terpilih\n" +
-            "- gaussian_blur    : Tambahkan efek Gaussian Blur ke klip terpilih\n" +
-            "- black_and_white  : Ubah klip terpilih jadi hitam putih (Black & White)\n" +
-            "- add_marker       : Tambahkan Marker di posisi playhead saat ini\n" +
-            "- organize_bins    : Rapikan aset di panel Project ke bin 01_Video, 02_Audio, 03_Images, 04_Sequences\n\n" +
-            "SUMBER ASET YANG TERSEDIA (`source` di `assets`):\n" +
+            "Alur kerjamu:\n" +
+            "1. Gunakan HASIL PENCARIAN INTERNET TERBARU (jika ada) dan pengetahuan editing Premiere Pro untuk memahami teknik/efek yang diminta user.\n" +
+            "2. Berikan tutorial step-by-step yang jelas, praktis, dan akurat (termasuk angka setting yang disarankan).\n" +
+            "3. Pilih efek/transisi dari DAFTAR EFEK & TRANSISI YANG TERPASANG DI PREMIERE PRO USER (atau aksi preset) ke dalam `actions` agar user bisa langsung mengeksekusinya ke klip terpilih.\n" +
+            "4. Jika user butuh SFX/B-Roll/Overlay/Font tambahan, sertakan di `assets`.\n\n" +
+            "DAFTAR AKSI OTOMATIS YANG TERSEDIA (`type` di `actions`):\n" +
+            "- apply_video_effect     : Pasang Video Effect apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek di daftar (misal: \"Lumetri Color\", \"VR Chromatic Aberration\", \"Turbulent Displace\", \"Sharpen\")\n" +
+            "- apply_video_transition : Pasang Video Transition apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS transisi di daftar (misal: \"Dip to White\", \"Dip to Black\", \"Slide\", \"Push\", \"Cross Zoom\")\n" +
+            "- apply_audio_effect     : Pasang Audio Effect dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS efek audio\n" +
+            "- flash_transition       : Shortcut Flash / Dip to White di klip terpilih\n" +
+            "- cross_dissolve         : Shortcut Cross Dissolve di klip terpilih\n" +
+            "- fade_in / fade_out     : Animasi keyframe Opacity\n" +
+            "- zoom_in                : Animasi keyframe Scale +15%\n" +
+            "- gaussian_blur          : Efek Gaussian Blur\n" +
+            "- black_and_white        : Efek Black & White\n" +
+            "- add_marker             : Pasang Marker di playhead\n" +
+            "- organize_bins          : Rapikan aset ke folder bin\n\n" +
+            "SUMBER ASET (`source` di `assets`):\n" +
             "pixabay_sfx | mixkit | pexels | freesound | dafont | google_fonts\n\n" +
             "ATURAN OUTPUT:\n" +
             "- Output HANYA JSON valid sesuai skema.\n" +
-            "- Field `reply`: tulis jawaban ringkas, terstruktur (pakai nomor/poin jika tutorial), bahasa santai tapi profesional.\n" +
-            "- Jika user hanya bertanya tutorial umum tanpa meminta pasang efek atau cari aset, biarkan `actions` dan `assets` array kosong `[]`.\n" +
-            "- Untuk efek kompleks seperti Flash custom pakai Adjustment Layer / Camera Shake / Velocity, tetap jelaskan langkah manualnya di `reply` (dan boleh tawarkan `flash_transition` jika relevan).\n\n" +
-            contextText;
+            "- Field `reply`: tulis penjelasan ringkas, terstruktur (pakai poin/angka), bahasa santai profesional.\n" +
+            "- Untuk `apply_video_effect` / `apply_video_transition` / `apply_audio_effect`, pastikan `note` PERSIS sama dengan nama efek yang ada di daftar Premiere user.\n\n" +
+            contextText + effectsText + researchBlock;
 
         const contents = [];
         if (Array.isArray(history)) {
@@ -133,7 +162,50 @@ var AssistantService = (function () {
         };
 
         const rawJson = await _callWithFallback(apiKey, requestBody);
-        return _normalizeResponse(rawJson);
+        const normalized = _normalizeResponse(rawJson);
+        normalized.sources = searchRes.sources || [];
+        return normalized;
+    }
+
+    /**
+     * Tahap 1: Cari cara/referensi di internet menggunakan Google Search Grounding Gemini.
+     * Jika tidak didukung / gagal, mengembalikan summary kosong agar Tahap 2 tetap jalan.
+     */
+    async function _searchWebWithGemini(query, apiKey) {
+        try {
+            const searchBody = {
+                contents: [{
+                    role: "user",
+                    parts: [{
+                        text: "Cari di internet cara membuat atau menerapkan teknik editing Adobe Premiere Pro berikut, " +
+                              "beserta nama efek/transisi bawaan Premiere dan angka setting yang umum dipakai editor:\n" + query
+                    }]
+                }],
+                tools: [{ google_search: {} }],
+                generationConfig: { temperature: 0.2 }
+            };
+
+            const data = await _callWithFallback(apiKey, searchBody);
+            const candidate = data && data.candidates && data.candidates[0];
+            const summary = candidate && candidate.content && candidate.content.parts
+                ? candidate.content.parts.map(p => p.text || "").join("\n").trim()
+                : "";
+
+            const sources = [];
+            try {
+                const chunks = candidate.groundingMetadata.groundingChunks || [];
+                chunks.forEach(ch => {
+                    if (ch.web && ch.web.uri) {
+                        sources.push({ title: ch.web.title || ch.web.uri, url: ch.web.uri });
+                    }
+                });
+            } catch (_) {}
+
+            return { summary: summary, sources: sources.slice(0, 4) };
+        } catch (err) {
+            console.warn("[AssistantService] Web search skipped:", err.message);
+            return { summary: "", sources: [] };
+        }
     }
 
     function buildAssetUrl(asset) {
