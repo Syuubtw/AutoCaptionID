@@ -108,7 +108,7 @@ var AssistantService = (function () {
             "                           Contoh Gaussian Blur: `Gaussian Blur|Blurriness=30`\n" +
             "                           Contoh Sharpen: `Sharpen|Sharpen Amount=25`\n" +
             "- apply_video_transition : Pasang Video Transition apa saja dari daftar Premiere user. WAJIB isi `note` dengan NAMA PERSIS transisi di daftar (misal: \"Dip to White\", \"Dip to Black\", \"Slide\", \"Push\", \"Cross Zoom\")\n" +
-            "- transition_interval    : Potong klip secara otomatis setiap N detik di seluruh timeline lalu pasang transisi di setiap potongan! WAJIB dipakai jika user minta transisi/flash berulang seperti 'setiap 10 detik', 'tiap 5 detik'. Format `note`: `Detik|NamaTransisi`, contoh: `10|Dip to White` atau `5|Cross Dissolve`\n" +
+            "- transition_interval    : Pasang Flash Overlay di Track V2 (untuk Flash/Dip to White) ATAU potong + pasang transisi setiap N detik di seluruh timeline! WAJIB dipakai jika user minta transisi/flash berulang seperti 'per 10 detik', 'setiap 10 detik', 'tiap 5 detik'. Format `note`: `Detik|NamaTransisi`, contoh: `10|Dip to White` atau `5|Cross Dissolve`\n" +
             "- markers_interval       : Pasang marker berulang setiap N detik di seluruh timeline. Format `note`: `Detik|NamaMarker`, contoh: `10|Flash`\n" +
             "- razor_at               : Potong klip di detik tertentu pada timeline. Format `note`: daftar detik dipisah koma, contoh: `5,15` atau `12.5`\n" +
             "- set_in_out             : Atur In-Point dan Out-Point pada sequence aktif. Format `note`: `inSec,outSec`, contoh: `5,20`\n" +
@@ -129,7 +129,22 @@ var AssistantService = (function () {
             "- Selalu jelaskan terlebih dahulu apa efek yang diminta user (dari HASIL PENCARIAN INTERNET TERBARU).\n" +
             "- JIKA efek yang diminta TIDAK ADA nama persisnya di DAFTAR EFEK PREMIERE USER (contoh: 'Radial Blur' tidak ada di Premiere bawaan), KATAKAN JUJUR bahwa efek itu tidak ada bawaan, JANGAN asal mengganti dengan efek yang jauh berbeda (seperti Gaussian Blur untuk Radial Blur).\n" +
             "- Sebaliknya, BERIKAN 2–4 PILIHAN alternatif terdekat yang ada di daftar Premiere user (misal untuk Radial/Zoom Blur: `Transform` dengan Shutter Angle, `Directional Blur`, `Camera Blur`, atau `Lens Distortion`) sebagai beberapa tombol di `actions` agar user bisa memilih sendiri!\n" +
-            "- Untuk `apply_video_effect` / `apply_video_transition` / `apply_audio_effect`, `note` HARUS memakai NAMA PERSIS yang ada di daftar Premiere user.\n\n" +
+            "- Untuk `apply_video_effect` / `apply_video_transition` / `apply_audio_effect`, `note` HARUS memakai NAMA PERSIS yang ada di daftar Premiere user.\n" +
+            "- JIKA user menyebut interval waktu ('per 10 detik', 'setiap 5 detik'), JANGAN pakai `flash_transition` atau `add_marker` tunggal — WAJIB pakai `transition_interval` atau `markers_interval`.\n\n" +
+            "CONTOH PEMETAAN WAJIB (IKUTI POLA INI):\n" +
+            "1) User: \"buatkan flash transition per 10 detik\"\n" +
+            "   actions: [{ \"type\": \"transition_interval\", \"label\": \"Pasang Flash Overlay per 10 Detik (Track V2)\", \"note\": \"10|Dip to White\" }]\n" +
+            "2) User: \"buatkan efek radial blur\"\n" +
+            "   reply: Jelaskan Premiere tidak punya efek 'Radial Blur' bawaan (adanya di After Effects), lalu tawarkan alternatif terdekat.\n" +
+            "   actions: [\n" +
+            "     { \"type\": \"apply_video_effect\", \"label\": \"Pakai Transform (Zoom/Spin Blur)\", \"note\": \"Transform\" },\n" +
+            "     { \"type\": \"apply_video_effect\", \"label\": \"Pakai Directional Blur\", \"note\": \"Directional Blur|Blur Length=25\" },\n" +
+            "     { \"type\": \"apply_video_effect\", \"label\": \"Pakai Camera Blur\", \"note\": \"Camera Blur|Percent Blur=15\" }\n" +
+            "   ]\n" +
+            "3) User: \"color grading cinematic\"\n" +
+            "   actions: [{ \"type\": \"apply_video_effect\", \"label\": \"Terapkan Lumetri Color Cinematic\", \"note\": \"Lumetri Color|Exposure=0.1,Contrast=22,Highlights=-20,Shadows=15,Temperature=-8,Saturation=112\" }]\n" +
+            "4) User: \"potong klip di detik 5 dan 12\"\n" +
+            "   actions: [{ \"type\": \"razor_at\", \"label\": \"Potong di Detik 5 & 12\", \"note\": \"5,12\" }]\n\n" +
             contextText + effectsText + researchBlock;
 
         const contents = [];

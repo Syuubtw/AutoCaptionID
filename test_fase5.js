@@ -371,6 +371,13 @@ test("AssistantService exports ask and buildAssetUrl", () => {
     assert(AssistantService.SUPPORTED_ACTIONS.includes("save_project"));
 });
 
+test("AssistantService has few-shot training examples", () => {
+    const asstJs = fs.readFileSync(path.join(ROOT, "client/services/assistantService.js"), "utf-8");
+    assertContains(asstJs, "CONTOH PEMETAAN WAJIB");
+    assertContains(asstJs, "10|Dip to White");
+    assertContains(asstJs, "Directional Blur|Blur Length=25");
+});
+
 test("AssistantService.buildAssetUrl builds valid search URLs", () => {
     assertContains(
         AssistantService.buildAssetUrl({ source: "pixabay_sfx", query: "camera flash" }),
